@@ -1,0 +1,196 @@
+<?php
+/**
+ * VeezDelivery REST API Webhook Controller (Bidirectional Sinc)
+ *
+ * @package VeezDelivery_Shipping
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit; // Exit if accessed directly.
+}
+
+class VeezDelivery_Webhook {
+
+    /**
+     * Constructor.
+     */
+    public function __construct() {
+        add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+    }
+
+    /**
+     * Register REST API routes.
+     */
+    public function register_routes() {
+        register_rest_route( 'veezdelivery/v1', '/order-status', array(
+            'methods'             => WP_REST_Server::CREATABLE,
+            'callback'            => array( $this, 'handle_status_update' ),
+            'permission_callback' => array( $this, 'verify_webhook_permission' ),
+        ) );
+    }
+
+    /**
+     * Verify authenticity of webhook requests.
+     * Checks if the incoming Bearer token matches api_secret or api_key.
+     *
+     * @param WP_REST_Request $request Full details about the request.
+     * @return bool
+     */
+    public function verify_webhook_permission( $request ) {
+        $auth_header = $request->get_header( 'Authorization' );
+        if ( empty( $auth_header ) ) {
+            return false;
+        }
+
+        // Extract bearer token
+        if ( preg_match( '/Bearer\s+(.*)$/i', $auth_header, $matches ) ) {
+            $token = trim( $matches[1] );
+        } else {
+            return false;
+        }
+
+        // Fetch integration options
+        $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
+        $api_secret = isset( $integration_settings['api_secret'] ) ? trim( $integration_settings['api_secret'] ) : '';
+        $api_key    = isset( $integration_settings['api_key'] ) ? trim( $integration_settings['api_key'] ) : '';
+        $test_key   = isset( $integration_settings['test_api_key'] ) ? trim( $integration_settings['test_api_key'] ) : '';
+
+        // Match against any of our valid tokens
+        if ( ! empty( $api_secret ) && hash_equals( $api_secret, $token ) ) {
+            return true;
+        }
+        if ( ! empty( $api_key ) && hash_equals( $api_key, $token ) ) {
+            return true;
+        }
+        if ( ! empty( $test_key ) && hash_equals( $test_key, $token ) ) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Handle order status updates from VeezDelivery.
+     *
+     * @param WP_REST_Request $request Request object.
+     * @return WP_REST_Response
+     */
+    public function handle_status_update( $request ) {
+        $params = $request->get_json_params();
+        $api_client = new VeezDelivery_API();
+
+        $api_client->log( 'Received webhook update: ' . wp_json_encode( $params ), 'info' );
+
+        $raw_id = isset( $params['raw_order_id'] ) ? $params['raw_order_id'] : ( isset( $params['order_id'] ) ? $params['order_id'] : ( isset( $params['ecommerce_order_id'] ) ? $params['ecommerce_order_id'] : '' ) );
+        $wc_order_id = 0;
+        if ( is_numeric( $raw_id ) ) {
+            $wc_order_id = absint( $raw_id );
+        } elseif ( is_string( $raw_id ) && strpos( $raw_id, '_' ) !== false ) {
+            $parts = explode( '_', $raw_id );
+            $wc_order_id = absint( end( $parts ) );
+        }
+
+        $booking_id  = isset( $params['booking_id'] ) ? sanitize_text_field( $params['booking_id'] ) : '';
+        $status      = isset( $params['status'] ) ? sanitize_text_field( $params['status'] ) : '';
+        $driver_name = isset( $params['driver_name'] ) ? sanitize_text_field( $params['driver_name'] ) : '';
+        $driver_phone = isset( $params['driver_phone'] ) ? sanitize_text_field( $params['driver_phone'] ) : '';
+        $tracking_url = isset( $params['tracking_url'] ) ? esc_url_raw( $params['tracking_url'] ) : '';
+
+        $order = null;
+        if ( ! empty( $wc_order_id ) ) {
+            $order = wc_get_order( $wc_order_id );
+        }
+
+        // Búsqueda de respaldo si no se encontró por ID directo pero tenemos booking_id
+        if ( ! $order && ! empty( $booking_id ) ) {
+            $orders = wc_get_orders( array(
+                'limit'      => 1,
+                'meta_key'   => '_veez_booking_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Fallback lookup by unique indexed booking ID meta.
+                'meta_value' => $booking_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Fallback lookup by unique indexed booking ID meta.
+            ) );
+            if ( ! empty( $orders ) ) {
+                $order = $orders[0];
+            }
+        }
+
+        if ( ! $order ) {
+            return new WP_REST_Response( array( 'success' => false, 'message' => 'Order not found in WooCommerce' ), 404 );
+        }
+
+        // Update tracking metadata in order
+        if ( ! empty( $booking_id ) ) {
+            $order->update_meta_data( '_veez_booking_id', $booking_id );
+        }
+        if ( ! empty( $status ) ) {
+            $order->update_meta_data( '_veez_delivery_status', $status );
+        }
+        if ( ! empty( $driver_name ) ) {
+            $order->update_meta_data( '_veez_driver_name', $driver_name );
+        }
+        if ( ! empty( $driver_phone ) ) {
+            $order->update_meta_data( '_veez_driver_phone', $driver_phone );
+        }
+        if ( ! empty( $tracking_url ) ) {
+            $order->update_meta_data( '_veez_tracking_url', $tracking_url );
+        }
+        $order->save();
+
+        // Map driver info to note
+        /* translators: %s: uppercase delivery status string */
+        $note = sprintf( __( 'VeezDelivery: Estado de entrega actualizado a [%s].', 'veezdelivery-shipping-for-woocommerce' ), strtoupper( $status ) );
+        if ( ! empty( $driver_name ) ) {
+            /* translators: 1: driver name, 2: driver phone */
+            $note .= sprintf( __( ' Chofer asignado: %1$s (%2$s).', 'veezdelivery-shipping-for-woocommerce' ), $driver_name, $driver_phone );
+        }
+        if ( ! empty( $tracking_url ) ) {
+            /* translators: %s: live tracking url */
+            $note .= sprintf( __( ' Enlace de seguimiento: %s', 'veezdelivery-shipping-for-woocommerce' ), $tracking_url );
+        }
+
+        $order->add_order_note( $note );
+
+        // Integration settings
+        $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
+        $auto_complete = isset( $integration_settings['auto_complete_order'] ) ? $integration_settings['auto_complete_order'] : 'yes';
+        $notify_admin  = isset( $integration_settings['notify_admin_on_delivery'] ) ? $integration_settings['notify_admin_on_delivery'] : 'yes';
+
+        // Trigger transition if delivered
+        if ( strtolower( $status ) === 'delivered' ) {
+            if ( $auto_complete === 'yes' && ! $order->has_status( 'delivered' ) ) {
+                $order->update_status( 'delivered', __( 'Pedido entregado exitosamente por VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' ) );
+            }
+
+            if ( $notify_admin === 'yes' ) {
+                $this->send_admin_delivery_email( $order, $driver_name );
+            }
+        }
+
+        // Trigger hook for custom integrations
+        do_action( 'veezdelivery_webhook_status_updated', $order, $status, $params );
+
+        return new WP_REST_Response( array( 'success' => true, 'message' => 'Status updated successfully' ), 200 );
+    }
+
+    /**
+     * Send email notification to store admin upon delivery.
+     *
+     * @param WC_Order $order WooCommerce Order object.
+     * @param string   $driver_name Driver name.
+     */
+    private function send_admin_delivery_email( $order, $driver_name ) {
+        $to      = get_option( 'admin_email' );
+        /* translators: %s: WooCommerce order number */
+        $subject = sprintf( __( '[VeezDelivery] Pedido #%s ha sido Entregado', 'veezdelivery-shipping-for-woocommerce' ), $order->get_order_number() );
+        
+        $body = sprintf(
+            /* translators: 1: order number, 2: customer full name, 3: driver name, 4: shipping destination address */
+            __( "Hola Admin,\n\nQueremos informarte que el pedido #%1\$s para el cliente %2\$s ha sido entregado exitosamente.\n\nChofer: %3\$s\nDirección de destino: %4\$s\n\nSaludos,\nEquipo VeezDelivery", 'veezdelivery-shipping-for-woocommerce' ),
+            $order->get_order_number(),
+            $order->get_formatted_billing_full_name(),
+            ! empty( $driver_name ) ? $driver_name : 'No asignado',
+            $order->get_formatted_shipping_address()
+        );
+
+        wp_mail( $to, $subject, $body );
+    }
+}

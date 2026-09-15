@@ -1,0 +1,197 @@
+<?php
+/**
+ * VeezDelivery WooCommerce Integration Settings Screen
+ *
+ * @package VeezDelivery_Shipping
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit; // Exit if accessed directly.
+}
+
+class VeezDelivery_Integration extends WC_Integration {
+
+    /**
+     * Constructor.
+     */
+    public function __construct() {
+        $this->id                 = 'veezdelivery_integration';
+        $this->method_title       = __( 'VeezDelivery', 'veezdelivery-shipping-for-woocommerce' );
+        $this->method_description = __( 'Configuración global y credenciales para la integración con VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' );
+
+        // Load the settings.
+        $this->init_form_fields();
+        $this->init_settings();
+
+        // Bind actions.
+        add_action( 'woocommerce_update_options_integration_' . $this->id, array( $this, 'process_admin_options' ) );
+    }
+
+    /**
+     * Define the form fields for this integration.
+     */
+    public function init_form_fields() {
+        $this->form_fields = array(
+            'enabled' => array(
+                'title'       => __( 'Activar/Desactivar', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'checkbox',
+                'label'       => __( 'Habilitar método de envío VeezDelivery', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => 'yes',
+                'description' => __( 'Activa el método de envío VeezDelivery en tu checkout de WooCommerce.', 'veezdelivery-shipping-for-woocommerce' ),
+                'desc_tip'    => true,
+            ),
+            'test_mode' => array(
+                'title'       => __( 'Modo Pruebas / Sandbox', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'checkbox',
+                'label'       => __( 'Habilitar Modo Test (Simulación aislada: NO despacha choferes reales)', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => 'no',
+                'description' => __( 'Utiliza la clave de pruebas para simular cotizaciones y compras de prueba sin generar costos ni avisos a choferes.', 'veezdelivery-shipping-for-woocommerce' ),
+                'desc_tip'    => false,
+            ),
+            'api_key' => array(
+                'title'       => __( 'API Key Producción (Live)', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'password',
+                'description' => __( 'Clave de producción obtenida en tu panel (empieza con vz_live_...).', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => '',
+                'desc_tip'    => true,
+            ),
+            'api_secret' => array(
+                'title'       => __( 'Clave Secreta (API Secret)', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'password',
+                'description' => __( 'Clave secreta para validación criptográfica y autenticación de webhooks (empieza con vz_sec_...).', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => '',
+                'desc_tip'    => true,
+            ),
+            'test_api_key' => array(
+                'title'       => __( 'API Key Sandbox (Test)', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'password',
+                'description' => __( 'Clave de pruebas obtenida en tu panel (empieza con vz_test_...). Se utiliza automáticamente cuando el Modo Test está activo.', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => '',
+                'desc_tip'    => true,
+            ),
+            'trigger_status' => array(
+                'title'       => __( 'Estado para Despacho', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'select',
+                'description' => __( 'Selecciona en qué estado de WooCommerce debe entrar el pedido para emitir automáticamente la solicitud de despacho a VeezDelivery (ej: Procesando).', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => 'wc-processing',
+                'options'     => function_exists( 'wc_get_order_statuses' ) ? wc_get_order_statuses() : array(
+                    'wc-processing' => 'Procesando',
+                    'wc-completed'  => 'Completado',
+                    'wc-on-hold'    => 'En espera',
+                ),
+                'desc_tip'    => true,
+            ),
+            'auto_complete_order' => array(
+                'title'       => __( 'Sincronización de Estado', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'checkbox',
+                'label'       => __( 'Cambiar estado de pedido a "Entregado" al ser entregado', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => 'yes',
+                'description' => __( 'Cuando el conductor entrega exitosamente el paquete, el pedido de WooCommerce pasará automáticamente al nuevo estado personalizado "Entregado".', 'veezdelivery-shipping-for-woocommerce' ),
+                'desc_tip'    => false,
+            ),
+            'notify_admin_on_delivery' => array(
+                'title'       => __( 'Notificación al Admin', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'checkbox',
+                'label'       => __( 'Notificar al administrador de la tienda cuando el pedido sea entregado', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => 'yes',
+                'description' => __( 'Envía un correo de notificación al administrador de la tienda tan pronto como el repartidor confirme la entrega.', 'veezdelivery-shipping-for-woocommerce' ),
+                'desc_tip'    => false,
+            ),
+        );
+    }
+
+    /**
+     * Override admin_options to render settings form plus the system logs section.
+     */
+    public function admin_options() {
+        // Clear logs if requested with nonce validation and user authorization
+        if ( isset( $_POST['clear_veezdelivery_logs'] ) && check_admin_referer( 'veezdelivery_clear_logs_action', 'veezdelivery_clear_logs_nonce' ) ) {
+            if ( ! current_user_can( 'manage_woocommerce' ) ) {
+                wp_die( esc_html__( 'No tienes permisos suficientes para realizar esta acción.', 'veezdelivery-shipping-for-woocommerce' ) );
+            }
+            delete_option( 'veezdelivery_system_logs' );
+            echo '<div class="notice notice-success is-dismissible" style="border-radius: 8px; border-left-color: #10B981;"><p>' . esc_html__( 'Logs del sistema de VeezDelivery eliminados con éxito.', 'veezdelivery-shipping-for-woocommerce' ) . '</p></div>';
+        }
+
+        // Render standard WooCommerce settings table
+        parent::admin_options();
+
+        // Retrieve and render rolling logs
+        $logs = get_option( 'veezdelivery_system_logs', array() );
+        ?>
+        <hr style="margin: 40px 0; border: 0; border-top: 1px solid #E2E8F0;" />
+        
+        <div class="veezdelivery-logs-wrapper" style="font-family: 'Google Sans Flex', 'Google Sans', -apple-system, sans-serif; background: #ffffff; border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px; margin-top: 20px; box-shadow: none !important; box-sizing: border-box; width: 100%;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+                <div>
+                    <h3 style="margin: 0; font-family: 'Google Sans Flex', 'Google Sans', sans-serif; font-style: normal; font-weight: 600; color: rgb(30, 41, 59); font-size: 16px; lineHeight: 19px;">
+                        <?php esc_html_e( 'Logs del Sistema VeezDelivery', 'veezdelivery-shipping-for-woocommerce' ); ?>
+                    </h3>
+                    <p style="margin: 4px 0 0 0; font-family: 'Google Sans Flex', 'Google Sans', sans-serif; font-style: normal; font-weight: 400; color: rgb(100, 116, 139); font-size: 12px; lineHeight: 20px;">
+                        <?php esc_html_e( 'Historial en tiempo real de llamadas API, sincronizaciones de estado y eventos del webhook.', 'veezdelivery-shipping-for-woocommerce' ); ?>
+                    </p>
+                </div>
+                <form method="post" action="">
+                    <?php wp_nonce_field( 'veezdelivery_clear_logs_action', 'veezdelivery_clear_logs_nonce' ); ?>
+                    <button type="submit" name="clear_veezdelivery_logs" class="button" style="border-radius: 8px; border: 1px solid #E2E8F0; color: #64748B; font-weight: 500; font-size: 13px; background: #ffffff; cursor: pointer; transition: all 0.2s; padding: 6px 12px; display: inline-flex; align-items: center; justify-content: center; height: auto;">
+                        <?php esc_html_e( 'Limpiar Logs', 'veezdelivery-shipping-for-woocommerce' ); ?>
+                    </button>
+                </form>
+            </div>
+
+            <div class="veezdelivery-log-container" style="max-height: 400px; overflow-y: auto; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px; box-sizing: border-box;">
+                <?php if ( empty( $logs ) ) : ?>
+                    <p style="text-align: center; color: #94A3B8; font-size: 13px; padding: 40px 0; margin: 0; font-family: 'Google Sans Flex', sans-serif;">
+                        <?php esc_html_e( 'No hay logs registrados todavía.', 'veezdelivery-shipping-for-woocommerce' ); ?>
+                    </p>
+                <?php else : ?>
+                    <table style="width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; font-family: 'Google Sans Flex', sans-serif;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid #E2E8F0; color: #64748B; font-weight: 600;">
+                                <th style="padding: 10px; width: 160px; font-family: 'Google Sans Flex', sans-serif;"><?php esc_html_e( 'Fecha/Hora', 'veezdelivery-shipping-for-woocommerce' ); ?></th>
+                                <th style="padding: 10px; width: 90px; font-family: 'Google Sans Flex', sans-serif;"><?php esc_html_e( 'Nivel', 'veezdelivery-shipping-for-woocommerce' ); ?></th>
+                                <th style="padding: 10px; font-family: 'Google Sans Flex', sans-serif;"><?php esc_html_e( 'Mensaje', 'veezdelivery-shipping-for-woocommerce' ); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php 
+                            // Show latest logs first
+                            $logs = array_reverse( $logs );
+                            foreach ( $logs as $log ) : 
+                                $level_color = '#64748B';
+                                $level_bg = '#F1F5F9';
+                                if ( $log['level'] === 'error' || $log['level'] === 'critical' ) {
+                                    $level_color = '#EF4444';
+                                    $level_bg = '#FEE2E2';
+                                } elseif ( $log['level'] === 'warning' ) {
+                                    $level_color = '#F59E0B';
+                                    $level_bg = '#FEF3C7';
+                                } elseif ( $log['level'] === 'debug' ) {
+                                    $level_color = '#3B82F6';
+                                    $level_bg = '#DBEAFE';
+                                }
+                                ?>
+                                <tr style="border-bottom: 1px solid #F1F5F9; color: #334155;">
+                                    <td style="padding: 10px; white-space: nowrap; color: #64748B; font-family: monospace;">
+                                        <?php echo esc_html( $log['timestamp'] ); ?>
+                                    </td>
+                                    <td style="padding: 10px;">
+                                        <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 10px; text-transform: uppercase; color: <?php echo esc_attr( $level_color ); ?>; background-color: <?php echo esc_attr( $level_bg ); ?>; font-family: 'Google Sans Flex', sans-serif;">
+                                            <?php echo esc_html( $log['level'] ); ?>
+                                        </span>
+                                    </td>
+                                    <td style="padding: 10px; font-family: monospace; word-break: break-all; line-height: 1.5;">
+                                        <?php echo esc_html( $log['message'] ); ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php
+    }
+}
+
+class_alias( 'VeezDelivery_Integration', 'WC_Integration_VeezDelivery' );
