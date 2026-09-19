@@ -1,0 +1,461 @@
+# Translation to Español de Chile for Veez WooCommerce Plugin.
+# Copyright (C) 2026 Veez Team
+# This file is distributed under the same license as the Veez package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Veez – Envíos Express, Despachos & Shipping for WooCommerce 2.1.0\n"
+"Report-Msgid-Bugs-To: soporte@veez.cl\n"
+"POT-Creation-Date: 2026-09-19 02:46-0300\n"
+"PO-Revision-Date: 2026-09-19 02:50-0300\n"
+"Last-Translator: Veez Team <soporte@veez.cl>\n"
+"Language-Team: Español de Chile <soporte@veez.cl>\n"
+"Language: es_CL\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.4\n"
+
+#: includes/class-wc-integration-veezdelivery.php:19
+msgid "VeezDelivery"
+msgstr "VeezDelivery"
+
+#: includes/class-wc-integration-veezdelivery.php:20
+msgid ""
+"Configuración global y credenciales para la integración con VeezDelivery."
+msgstr "Configuración global y credenciales para la integración con VeezDelivery."
+
+#: includes/class-wc-integration-veezdelivery.php:36
+msgid "Activar/Desactivar"
+msgstr "Activar/Desactivar"
+
+#: includes/class-wc-integration-veezdelivery.php:38
+msgid "Habilitar método de envío VeezDelivery"
+msgstr "Habilitar método de envío VeezDelivery"
+
+#: includes/class-wc-integration-veezdelivery.php:40
+msgid "Activa el método de envío VeezDelivery en tu checkout de WooCommerce."
+msgstr "Activa el método de envío VeezDelivery en tu checkout de WooCommerce."
+
+#: includes/class-wc-integration-veezdelivery.php:44
+msgid "Modo Pruebas / Sandbox"
+msgstr "Modo Pruebas / Sandbox"
+
+#: includes/class-wc-integration-veezdelivery.php:46
+msgid "Habilitar Modo Test (Simulación aislada: NO despacha choferes reales)"
+msgstr "Habilitar Modo Test (Simulación aislada: NO despacha choferes reales)"
+
+#: includes/class-wc-integration-veezdelivery.php:48
+msgid ""
+"Utiliza la clave de pruebas para simular cotizaciones y compras de prueba "
+"sin generar costos ni avisos a choferes."
+msgstr "Utiliza la clave de pruebas para simular cotizaciones y compras de prueba sin generar costos ni avisos a choferes."
+
+#: includes/class-wc-integration-veezdelivery.php:52
+msgid "API Key Producción (Live)"
+msgstr "API Key Producción (Live)"
+
+#: includes/class-wc-integration-veezdelivery.php:54
+msgid "Clave de producción obtenida en tu panel (empieza con vz_live_...)."
+msgstr "Clave de producción obtenida en tu panel (empieza con vz_live_...)."
+
+#: includes/class-wc-integration-veezdelivery.php:59
+msgid "Clave Secreta (API Secret)"
+msgstr "Clave Secreta (API Secret)"
+
+#: includes/class-wc-integration-veezdelivery.php:61
+msgid ""
+"Clave secreta para validación criptográfica y autenticación de webhooks "
+"(empieza con vz_sec_...)."
+msgstr "Clave secreta para validación criptográfica y autenticación de webhooks (empieza con vz_sec_...)."
+
+#: includes/class-wc-integration-veezdelivery.php:66
+msgid "API Key Sandbox (Test)"
+msgstr "API Key Sandbox (Test)"
+
+#: includes/class-wc-integration-veezdelivery.php:68
+msgid ""
+"Clave de pruebas obtenida en tu panel (empieza con vz_test_...). Se utiliza "
+"automáticamente cuando el Modo Test está activo."
+msgstr "Clave de pruebas obtenida en tu panel (empieza con vz_test_...). Se utiliza automáticamente cuando el Modo Test está activo."
+
+#: includes/class-wc-integration-veezdelivery.php:73
+msgid "Estado para Despacho"
+msgstr "Estado para Despacho"
+
+#: includes/class-wc-integration-veezdelivery.php:75
+msgid ""
+"Selecciona en qué estado de WooCommerce debe entrar el pedido para emitir "
+"automáticamente la solicitud de despacho a VeezDelivery (ej: Procesando)."
+msgstr "Selecciona en qué estado de WooCommerce debe entrar el pedido para emitir automáticamente la solicitud de despacho a VeezDelivery (ej: Procesando)."
+
+#: includes/class-wc-integration-veezdelivery.php:85
+msgid "Sincronización de Estado"
+msgstr "Sincronización de Estado"
+
+#: includes/class-wc-integration-veezdelivery.php:87
+msgid "Cambiar estado de pedido a \"Entregado\" al ser entregado"
+msgstr "Cambiar estado de pedido a \"Entregado\" al ser entregado"
+
+#: includes/class-wc-integration-veezdelivery.php:89
+msgid ""
+"Cuando el conductor entrega exitosamente el paquete, el pedido de "
+"WooCommerce pasará automáticamente al nuevo estado personalizado "
+"\"Entregado\"."
+msgstr "Cuando el conductor entrega exitosamente el paquete, el pedido de WooCommerce pasará automáticamente al nuevo estado personalizado \"Entregado\"."
+
+#: includes/class-wc-integration-veezdelivery.php:93
+msgid "Notificación al Admin"
+msgstr "Notificación al Admin"
+
+#: includes/class-wc-integration-veezdelivery.php:95
+msgid "Notificar al administrador de la tienda cuando el pedido sea entregado"
+msgstr "Notificar al administrador de la tienda cuando el pedido sea entregado"
+
+#: includes/class-wc-integration-veezdelivery.php:97
+msgid ""
+"Envía un correo de notificación al administrador de la tienda tan pronto "
+"como el repartidor confirme la entrega."
+msgstr "Envía un correo de notificación al administrador de la tienda tan pronto como el repartidor confirme la entrega."
+
+#: includes/class-wc-integration-veezdelivery.php:110
+msgid "No tienes permisos suficientes para realizar esta acción."
+msgstr "No tienes permisos suficientes para realizar esta acción."
+
+#: includes/class-wc-integration-veezdelivery.php:113
+msgid "Logs del sistema de VeezDelivery eliminados con éxito."
+msgstr "Logs del sistema de VeezDelivery eliminados con éxito."
+
+#: includes/class-wc-integration-veezdelivery.php:128
+msgid "Logs del Sistema VeezDelivery"
+msgstr "Logs del Sistema VeezDelivery"
+
+#: includes/class-wc-integration-veezdelivery.php:131
+msgid ""
+"Historial en tiempo real de llamadas API, sincronizaciones de estado y "
+"eventos del webhook."
+msgstr "Historial en tiempo real de llamadas API, sincronizaciones de estado y eventos del webhook."
+
+#: includes/class-wc-integration-veezdelivery.php:137
+msgid "Limpiar Logs"
+msgstr "Limpiar Logs"
+
+#: includes/class-wc-integration-veezdelivery.php:145
+msgid "No hay logs registrados todavía."
+msgstr "No hay logs registrados todavía."
+
+#: includes/class-wc-integration-veezdelivery.php:151
+msgid "Fecha/Hora"
+msgstr "Fecha/Hora"
+
+#: includes/class-wc-integration-veezdelivery.php:152
+msgid "Nivel"
+msgstr "Nivel"
+
+#: includes/class-wc-integration-veezdelivery.php:153
+msgid "Mensaje"
+msgstr "Mensaje"
+
+#: includes/class-wc-shipping-veezdelivery.php:132
+msgid "VeezDelivery – Envíos Express"
+msgstr "VeezDelivery – Envíos Express"
+
+#: includes/class-wc-shipping-veezdelivery.php:133
+msgid ""
+"Calcula tarifas de envío en tiempo real y asigna repartidores "
+"automáticamente según peso y reglas de flota."
+msgstr "Calcula tarifas de envío en tiempo real y asigna repartidores automáticamente según peso y reglas de flota."
+
+#: includes/class-veezdelivery-webhook.php:140
+#, php-format
+msgid "VeezDelivery: Estado de entrega actualizado a [%s]."
+msgstr "VeezDelivery: Estado de entrega actualizado a [%s]."
+
+#: includes/class-veezdelivery-webhook.php:143
+#, php-format
+msgid " Chofer asignado: %1$s (%2$s)."
+msgstr " Chofer asignado: %1$s (%2$s)."
+
+#: includes/class-veezdelivery-webhook.php:147
+#, php-format
+msgid " Enlace de seguimiento: %s"
+msgstr " Enlace de seguimiento: %s"
+
+#: includes/class-veezdelivery-webhook.php:160
+msgid "Pedido entregado exitosamente por VeezDelivery."
+msgstr "Pedido entregado exitosamente por VeezDelivery."
+
+#: includes/class-veezdelivery-webhook.php:183
+#, php-format
+msgid "[VeezDelivery] Pedido #%s ha sido Entregado"
+msgstr "[VeezDelivery] Pedido #%s ha sido Entregado"
+
+#: includes/class-veezdelivery-webhook.php:187
+#, php-format
+msgid ""
+"Hola Admin,\n"
+"\n"
+"Queremos informarte que el pedido #%1$s para el cliente %2$s ha sido "
+"entregado exitosamente.\n"
+"\n"
+"Chofer: %3$s\n"
+"Dirección de destino: %4$s\n"
+"\n"
+"Saludos,\n"
+"Equipo VeezDelivery"
+msgstr ""
+"Hola Admin,\n"
+"\n"
+"Queremos informarte que el pedido #%1$s para el cliente %2$s ha sido entregado exitosamente.\n"
+"\n"
+"Chofer: %3$s\n"
+"Dirección de destino: %4$s\n"
+"\n"
+"Saludos,\n"
+"Equipo VeezDelivery"
+
+#: includes/class-veezdelivery-custom-status.php:29
+#: includes/class-veezdelivery-custom-status.php:52
+#: includes/class-veezdelivery-custom-status.php:57
+msgctxt "Order status"
+msgid "Entregado"
+msgstr "Entregado"
+
+#: includes/class-veezdelivery-custom-status.php:35
+#, php-format
+msgid "Entregado <span class=\"count\">(%s)</span>"
+msgid_plural "Entregados <span class=\"count\">(%s)</span>"
+msgstr[0] "Entregado <span class=\\\"count\\\">(%s)</span>"
+msgstr[1] "Entregados <span class=\\\"count\\\">(%s)</span>"
+
+#: includes/trait-veezdelivery-shipping-warehouse.php:45
+msgid "— Selecciona una Bodega de Despacho —"
+msgstr "— Selecciona una Bodega de Despacho —"
+
+#: includes/trait-veezdelivery-shipping-warehouse.php:74
+msgid "Sin Dirección"
+msgstr "Sin Dirección"
+
+#: includes/trait-veezdelivery-shipping-warehouse.php:88
+msgid ""
+"⚠️ No hay bodegas registradas. Agrega una bodega en el panel de VeezDelivery."
+msgstr "⚠️ No hay bodegas registradas. Agrega una bodega en el panel de VeezDelivery."
+
+#: includes/class-veezdelivery-api.php:99
+msgid ""
+"No se ha configurado la API Key. Por favor verifica los ajustes de "
+"integración de VeezDelivery."
+msgstr "No se ha configurado la API Key. Por favor verifica los ajustes de integración de VeezDelivery."
+
+#: includes/class-veezdelivery-api.php:145
+msgid "Error en el servidor de VeezDelivery."
+msgstr "Error en el servidor de VeezDelivery."
+
+#: includes/class-veezdelivery-api.php:151
+msgid "Respuesta JSON inválida de la API de VeezDelivery."
+msgstr "Respuesta JSON inválida de la API de VeezDelivery."
+
+#: includes/class-veezdelivery-tracking.php:51
+msgid "Seguimiento de Despacho Veez"
+msgstr "Seguimiento de Despacho Veez"
+
+#: includes/class-veezdelivery-tracking.php:55
+#: includes/class-veezdelivery-tracking.php:122
+msgid "Código de Seguimiento:"
+msgstr "Código de Seguimiento:"
+
+#: includes/class-veezdelivery-tracking.php:61
+#: includes/class-veezdelivery-tracking.php:128
+msgid "Código PIN de Entrega:"
+msgstr "Código PIN de Entrega:"
+
+#: includes/class-veezdelivery-tracking.php:67
+msgid "Estado de Entrega:"
+msgstr "Estado de Entrega:"
+
+#: includes/class-veezdelivery-tracking.php:73
+msgid "Repartidor Asignado:"
+msgstr "Repartidor Asignado:"
+
+#: includes/class-veezdelivery-tracking.php:81
+msgid "Ver Mapa de Reparto en Vivo"
+msgstr "Ver Mapa de Reparto en Vivo"
+
+#: includes/class-veezdelivery-tracking.php:118
+msgid "Tu Envío VeezDelivery"
+msgstr "Tu Envío VeezDelivery"
+
+#: includes/class-veezdelivery-tracking.php:134
+msgid "Estado:"
+msgstr "Estado:"
+
+#: includes/class-veezdelivery-tracking.php:140
+msgid "Repartidor:"
+msgstr "Repartidor:"
+
+#: includes/class-veezdelivery-tracking.php:148
+msgid "Seguir Envío en Vivo"
+msgstr "Seguir Envío en Vivo"
+
+#: includes/class-veezdelivery-tracking.php:166
+msgid "Recibido / En Cola"
+msgstr "Recibido / En Cola"
+
+#: includes/class-veezdelivery-tracking.php:167
+msgid "Chofer Asignado"
+msgstr "Chofer Asignado"
+
+#: includes/class-veezdelivery-tracking.php:168
+msgid "Chofer Retirando"
+msgstr "Chofer Retirando"
+
+#: includes/class-veezdelivery-tracking.php:169
+msgid "En Camino / Tránsito"
+msgstr "En Camino / Tránsito"
+
+#: includes/class-veezdelivery-tracking.php:170
+msgid "Entregado"
+msgstr "Entregado"
+
+#: includes/class-veezdelivery-tracking.php:171
+msgid "Cancelado"
+msgstr "Cancelado"
+
+#: includes/class-veezdelivery-tracking.php:172
+msgid "Fallo en Entrega"
+msgstr "Fallo en Entrega"
+
+#: includes/class-veezdelivery-tracking.php:176
+msgid "Buscando Repartidor"
+msgstr "Buscando Repartidor"
+
+#: includes/class-veezdelivery-checkout.php:49
+#: includes/class-veezdelivery-checkout.php:138
+msgid "RUT"
+msgstr "RUT"
+
+#: includes/class-veezdelivery-checkout.php:50
+msgctxt "placeholder"
+msgid "12.345.678-9"
+msgstr "12.345.678-9"
+
+#: includes/class-veezdelivery-checkout.php:67
+msgid "El RUT de facturación es un campo obligatorio."
+msgstr "El RUT de facturación es un campo obligatorio."
+
+#: includes/class-veezdelivery-checkout.php:72
+#: includes/class-veezdelivery-checkout.php:213
+msgid "El RUT del destinatario ingresado no es válido."
+msgstr "El RUT del destinatario ingresado no es válido."
+
+#: includes/class-veezdelivery-checkout.php:112
+msgid "RUT Destinatario"
+msgstr "RUT Destinatario"
+
+#: includes/class-veezdelivery-checkout.php:211
+msgid "El RUT es un campo obligatorio."
+msgstr "El RUT es un campo obligatorio."
+
+#: includes/trait-veezdelivery-shipping-admin.php:38
+msgid ""
+"Selecciona la bodega física registrada en VeezDelivery desde donde saldrán "
+"los despachos para esta zona."
+msgstr "Selecciona la bodega física registrada en VeezDelivery desde donde saldrán los despachos para esta zona."
+
+#: includes/trait-veezdelivery-shipping-admin.php:81
+msgid "Origen de Despacho (Bodega)"
+msgstr "Origen de Despacho (Bodega)"
+
+#: includes/trait-veezdelivery-shipping-admin.php:89
+msgid "Tipos de Vehículo Habilitados"
+msgstr "Tipos de Vehículo Habilitados"
+
+#: includes/trait-veezdelivery-shipping-admin.php:91
+msgid ""
+"Activa los tipos de vehículos que estarán permitidos para despachar pedidos "
+"en esta zona. Si dejas todos desactivados, se permitirán todos los vehículos "
+"activos según su capacidad."
+msgstr "Activa los tipos de vehículos que estarán permitidos para despachar pedidos en esta zona. Si dejas todos desactivados, se permitirán todos los vehículos activos según su capacidad."
+
+#: includes/trait-veezdelivery-shipping-admin.php:97
+msgid "Comisión o Cargo Extra Fijo (Opcional)"
+msgstr "Comisión o Cargo Extra Fijo (Opcional)"
+
+#: includes/trait-veezdelivery-shipping-admin.php:99
+msgid "Monto adicional a sumar a la tarifa calculada por manipulación."
+msgstr "Monto adicional a sumar a la tarifa calculada por manipulación."
+
+#: includes/trait-veezdelivery-shipping-admin.php:104
+msgid "Despacho Automático"
+msgstr "Despacho Automático"
+
+#: includes/trait-veezdelivery-shipping-admin.php:106
+msgid ""
+"Crear y solicitar el repartidor automáticamente cuando el pedido pase a "
+"Procesando / Pagado"
+msgstr "Crear y solicitar el repartidor automáticamente cuando el pedido pase a Procesando / Pagado"
+
+#: includes/trait-veezdelivery-shipping-admin.php:203
+msgid "No hay vehículos registrados en la flota de VeezDelivery."
+msgstr "No hay vehículos registrados en la flota de VeezDelivery."
+
+#: includes/class-veezdelivery-cron.php:38
+msgid "Cada 30 Minutos (VeezDelivery)"
+msgstr "Cada 30 Minutos (VeezDelivery)"
+
+#: includes/class-veezdelivery-cron.php:141
+#, php-format
+msgid "VeezDelivery Cron: Sincronizado estado a [%s]."
+msgstr "VeezDelivery Cron: Sincronizado estado a [%s]."
+
+#: includes/class-veezdelivery-cron.php:144
+#, php-format
+msgid " Chofer: %1$s (%2$s)."
+msgstr " Chofer: %1$s (%2$s)."
+
+#: includes/class-veezdelivery-cron.php:153
+msgid "Pedido entregado mediante conciliación de cron VeezDelivery."
+msgstr "Pedido entregado mediante conciliación de cron VeezDelivery."
+
+#: includes/class-veezdelivery-order-dispatcher.php:75
+msgid "Pedido cancelado en WooCommerce"
+msgstr "Pedido cancelado en WooCommerce"
+
+#: includes/class-veezdelivery-order-dispatcher.php:79
+#, php-format
+msgid ""
+"VeezDelivery: Solicitud de despacho cancelada con éxito (Booking ID: %s) "
+"tras cancelarse el pedido en WooCommerce."
+msgstr "VeezDelivery: Solicitud de despacho cancelada con éxito (Booking ID: %s) tras cancelarse el pedido en WooCommerce."
+
+#: includes/class-veezdelivery-order-dispatcher.php:85
+#, php-format
+msgid "⚠️ VeezDelivery: Error al intentar cancelar el despacho en el panel: %s"
+msgstr "⚠️ VeezDelivery: Error al intentar cancelar el despacho en el panel: %s"
+
+#: includes/class-veezdelivery-order-dispatcher.php:293
+#, php-format
+msgid ""
+"VeezDelivery: Despacho creado con éxito. Ref: %1$s. Código PIN de Entrega: "
+"%2$s. Enlace de seguimiento: %3$s"
+msgstr "VeezDelivery: Despacho creado con éxito. Ref: %1$s. Código PIN de Entrega: %2$s. Enlace de seguimiento: %3$s"
+
+#: includes/class-veezdelivery-order-dispatcher.php:299
+msgid " (Simulado en Sandbox: NO despacha repartidores reales)"
+msgstr " (Simulado en Sandbox: NO despacha repartidores reales)"
+
+#: includes/class-veezdelivery-order-dispatcher.php:307
+msgid "Error de respuesta desconocido de la API"
+msgstr "Error de respuesta desconocido de la API"
+
+#: includes/class-veezdelivery-order-dispatcher.php:309
+#, php-format
+msgid "Error al crear despacho automático: %s"
+msgstr "Error al crear despacho automático: %s"
+
+#: includes/class-veezdelivery-order-dispatcher.php:315
+#, php-format
+msgid "Fallo en la comunicación con la API de despacho: %s"
+msgstr "Fallo en la comunicación con la API de despacho: %s"
+

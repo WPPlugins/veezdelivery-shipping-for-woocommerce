@@ -81,19 +81,34 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             }
         }
 
-        // RECUPERAR DIRECCIÓN DE ORIGEN FÍSICA Y COORDENADAS DIRECTAMENTE DE LA BASE DE DATOS DE WORDPRESS
+        // RECUPERAR BODEGA FÍSICA Y COORDENADAS DESDE BASE DE DATOS DE WORDPRESS
         $origin_address = '';
         $origin_lat = 0;
         $origin_lng = 0;
         $warehouse_id = '';
+        $allowed_cartypes = array();
+        $prep_time_mins = $this->prep_time_mins;
+        $cutoff_time = $this->cutoff_time;
 
         if ($this->instance_id) {
             $origin_address = get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_address', '');
             $origin_lat = floatval(get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_lat', 0));
             $origin_lng = floatval(get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_lng', 0));
             $warehouse_id = get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_id', '');
+            $allowed_cartypes = get_option('veezdelivery_instance_' . $this->instance_id . '_allowed_cartypes', array());
+            $instance_prep = get_option('veezdelivery_instance_' . $this->instance_id . '_prep_time_mins', null);
+            if ($instance_prep !== null && $instance_prep !== '') {
+                $prep_time_mins = intval($instance_prep);
+            }
+            $instance_cutoff = get_option('veezdelivery_instance_' . $this->instance_id . '_cutoff_time', null);
+            if (!empty($instance_cutoff)) {
+                $cutoff_time = $instance_cutoff;
+            }
         }
 
+        if (empty($warehouse_id)) {
+            $warehouse_id = $this->get_option('warehouse_id', '');
+        }
         if (empty($origin_address)) {
             $origin_address = $this->get_option('warehouse_address', '');
         }
@@ -101,48 +116,44 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             $origin_lat = floatval($this->get_option('warehouse_lat', 0));
             $origin_lng = floatval($this->get_option('warehouse_lng', 0));
         }
+        if (empty($allowed_cartypes)) {
+            $allowed_cartypes = $this->get_option('allowed_cartypes', array());
+        }
+
+        // Si aún no hay bodega física configurada para la zona, no cotizar (requiere bodega física)
         if (empty($warehouse_id)) {
-            $warehouse_id = $this->get_option('warehouse_id', '');
+            $api_client = new VeezDelivery_API();
+            $api_client->log('No se pudo cotizar envío: No hay bodega física seleccionada para la zona de despacho.', 'notice');
+            return;
         }
 
-        // Si faltan coordenadas pero hay bodega o dirección, consultar la lista guardada en base de datos
-        if (empty($origin_lat) || empty($origin_lng)) {
-            $cached_warehouses = get_option('veezdelivery_warehouses_list', array());
-            if (is_array($cached_warehouses) && !empty($cached_warehouses)) {
-                foreach ($cached_warehouses as $wh) {
-                    $wh_id = is_array($wh) ? ($wh['id'] ?? '') : ($wh->id ?? '');
-                    $wh_addr = is_array($wh) ? ($wh['address'] ?? '') : ($wh->address ?? '');
-                    if ((!empty($warehouse_id) && strval($wh_id) === strval($warehouse_id)) ||
-                        (!empty($origin_address) && !empty($wh_addr) && stripos($wh_addr, $origin_address) !== false)) {
-                        $origin_lat = floatval(is_array($wh) ? ($wh['lat'] ?? $wh['latitude'] ?? 0) : ($wh->lat ?? $wh->latitude ?? 0));
-                        $origin_lng = floatval(is_array($wh) ? ($wh['lng'] ?? $wh['longitude'] ?? 0) : ($wh->lng ?? $wh->longitude ?? 0));
-                        if (empty($origin_address) && !empty($wh_addr)) {
-                            $origin_address = $wh_addr;
-                        }
-                        break;
-                    }
-                }
+        // Resolver datos completos de la bodega dinámicamente desde VeezDelivery
+        $wh_data = $this->get_warehouse_data($warehouse_id);
+        if ($wh_data) {
+            $origin_address = !empty($wh_data['address']) ? $wh_data['address'] : $origin_address;
+            $origin_lat     = floatval($wh_data['lat'] ?? $wh_data['latitude'] ?? $origin_lat);
+            $origin_lng     = floatval($wh_data['lng'] ?? $wh_data['longitude'] ?? $origin_lng);
+            if (isset($wh_data['prep_time_mins']) && $wh_data['prep_time_mins'] !== null && $wh_data['prep_time_mins'] !== '') {
+                $prep_time_mins = intval($wh_data['prep_time_mins']);
             }
-        }
-
-        if (empty($origin_address)) {
-            $origin_address = $this->get_default_store_address();
+            if (!empty($wh_data['cutoff_time'])) {
+                $cutoff_time = $wh_data['cutoff_time'];
+            }
         }
 
         $body_data = array(
             'destination'      => $dest_address,
             'origin'           => !empty($origin_address) ? $origin_address : null,
+            'warehouse_id'     => $warehouse_id,
             'total_weight'     => $total_weight,
             'shipping_classes' => array_unique($shipping_classes),
             'items'            => $items_payload,
             'handling_fee'     => $this->handling_fee,
-            'prep_time_mins'   => $this->prep_time_mins,
+            'prep_time_mins'   => $prep_time_mins,
+            'cutoff_time'      => $cutoff_time,
+            'allowed_cartypes' => (!empty($allowed_cartypes) && is_array($allowed_cartypes)) ? array_values($allowed_cartypes) : null,
             'test_mode'        => ($this->test_mode === 'yes')
         );
-
-        if (!empty($warehouse_id)) {
-            $body_data['warehouse_id'] = $warehouse_id;
-        }
 
         if (!empty($origin_lat) && !empty($origin_lng)) {
             $body_data['origin_lat'] = $origin_lat;
@@ -168,11 +179,22 @@ trait VeezDelivery_Shipping_Calculator_Trait {
         }
 
         $test_badge = ($this->test_mode === 'yes') ? ' [TEST]' : '';
+        $normalized_allowed = (!empty($allowed_cartypes) && is_array($allowed_cartypes))
+            ? array_map('strtolower', array_map('strval', $allowed_cartypes))
+            : array();
 
         foreach ($response['rates'] as $rate) {
             // Omitir vehículos que no sean aptos para esta entrega (ej: Moto/Bici que exceden distancia)
             if (isset($rate['eligible']) && !$rate['eligible']) {
                 continue;
+            }
+
+            // Filtrar vehículos permitidos para esta zona si se seleccionaron
+            if (!empty($normalized_allowed)) {
+                $rate_key = strtolower(strval($rate['id'] ?? ''));
+                if (!in_array($rate_key, $normalized_allowed, true)) {
+                    continue;
+                }
             }
 
             $rate_cost = floatval($rate['cost']) + $this->handling_fee;

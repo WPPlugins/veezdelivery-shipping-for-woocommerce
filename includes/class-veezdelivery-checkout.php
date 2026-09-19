@@ -122,7 +122,7 @@ class VeezDelivery_Checkout {
                 'veezdelivery-checkout-rut-val',
                 VEEZ_PLUGIN_URL . 'assets/js/checkout.js',
                 array(),
-                defined( 'VEEZ_VERSION' ) ? VEEZ_VERSION : '2.0.2',
+                defined( 'VEEZ_VERSION' ) ? VEEZ_VERSION : '2.1.0',
                 true
             );
         }

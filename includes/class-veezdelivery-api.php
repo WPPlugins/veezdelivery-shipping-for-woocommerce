@@ -96,7 +96,7 @@ class VeezDelivery_API {
         }
 
         if ( empty( $api_key ) ) {
-            return new WP_Error( 'missing_api_key', __( 'No API Key configured. Please verify your VeezDelivery integration settings.', 'veezdelivery-shipping-for-woocommerce' ) );
+            return new WP_Error( 'missing_api_key', __( 'No se ha configurado la API Key. Por favor verifica los ajustes de integración de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' ) );
         }
 
         $url = rtrim( $this->api_url, '/' ) . '/' . ltrim( $endpoint, '/' );
@@ -142,13 +142,13 @@ class VeezDelivery_API {
 
         if ( $response_code < 200 || $response_code >= 300 ) {
             $error_data = json_decode( $response_body, true );
-            $error_msg  = isset( $error_data['error']['message'] ) ? $error_data['error']['message'] : __( 'VeezDelivery server error.', 'veezdelivery-shipping-for-woocommerce' );
+            $error_msg  = isset( $error_data['error']['message'] ) ? $error_data['error']['message'] : __( 'Error en el servidor de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' );
             return new WP_Error( 'api_error', $error_msg, array( 'status' => $response_code ) );
         }
 
         $data = json_decode( $response_body, true );
         if ( json_last_error() !== JSON_ERROR_NONE ) {
-            return new WP_Error( 'invalid_json', __( 'Invalid JSON response from VeezDelivery API.', 'veezdelivery-shipping-for-woocommerce' ) );
+            return new WP_Error( 'invalid_json', __( 'Respuesta JSON inválida de la API de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' ) );
         }
 
         return $data;
@@ -182,5 +182,23 @@ class VeezDelivery_API {
      */
     public function get_order_status( $order_or_booking_id ) {
         return $this->request( 'woocommerce/order-status', 'POST', array( 'order_id' => $order_or_booking_id ) );
+    }
+
+    /**
+     * Fetch registered warehouses for the merchant.
+     *
+     * @return array|WP_Error
+     */
+    public function get_warehouses() {
+        return $this->request( 'woocommerce/warehouses', 'GET' );
+    }
+
+    /**
+     * Fetch active platform vehicle types (cartypes).
+     *
+     * @return array|WP_Error
+     */
+    public function get_cartypes() {
+        return $this->request( 'woocommerce/cartypes', 'GET' );
     }
 }

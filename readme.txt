@@ -1,106 +1,139 @@
-=== VeezDelivery Shipping for WooCommerce ===
+=== VeezDelivery – Envíos y Despachos para WooCommerce ===
 Contributors: veezdelivery
 Donate link: https://veez.cl
-Tags: shipping, delivery, woocommerce, logistics, courier
+Tags: veez, veez delivery, veezdelivery, envios, despachos
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.0.2
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Bidirectional logistics integration for real-time shipping rates, automated driver dispatching, Chilean RUT validation, and live order tracking.
+Veez (Veez Delivery / VeezDelivery): Envíos y despachos express en Chile con tarifas en tiempo real, validación de RUT y seguimiento GPS.
 
 == Description ==
 
-VeezDelivery Shipping for WooCommerce is the official logistics integration that connects your WooCommerce store directly to the VeezDelivery courier and dispatch network. 
+**VeezDelivery** (también conocido como **Veez** o **Veez Delivery**) es el plugin oficial de logística express, envíos y despachos automatizados con cálculo de tarifas en tiempo real para WooCommerce en Chile y Latinoamérica.
 
-Calculate dynamic shipping quotes in real time at checkout based on weight, distance, and fleet availability; dispatch delivery drivers automatically as orders are paid; validate Chilean customer RUTs with Module 11 checks; and provide customers with live GPS tracking links and delivery security PINs.
+Con **Veez** (**VeezDelivery**), conecta tu tienda online directamente con la red de repartidores y conductores más rápida. Optimiza tus conversiones calculando tarifas dinámicas en tiempo real en el checkout según peso y distancia, automatiza el despacho de paquetes al confirmar el pago, valida el RUT chileno con algoritmo Módulo 11 (compatible con Checkout Clásico y Bloques Gutenberg), y brinda a tus clientes seguimiento GPS en tiempo real y código PIN de entrega segura.
 
-### Key Features
+### Características Principales
 
-* **Dynamic Real-Time Rate Quoting**: Calculates shipping prices and delivery estimates on checkout based on your store warehouse location and customer dropoff address.
-* **Automated Courier Dispatch**: Automatically creates dispatch requests in VeezDelivery when WooCommerce orders reach your configured trigger status (e.g., Processing / Paid).
-* **Full HPOS Compatibility**: Officially supports WooCommerce High-Performance Order Storage (Custom Order Tables) and legacy postmeta.
-* **Gutenberg Blocks & Classic Checkout RUT**: Seamlessly validates Chilean National Identity RUT (Module 11 algorithm) with auto-formatting in both classic checkouts and modern block-based checkouts.
-* **Delivery Security PIN (Código PIN)**: Generates and displays delivery confirmation PINs on customer thank-you pages and order emails for verified handoffs.
-* **Live GPS Tracking**: Injects interactive tracking links into customer order confirmations and emails so shoppers can watch their courier in transit.
-* **Built-in Sandbox / Test Mode**: Simulate rate quotes, test purchases, and order dispatches without incurring actual logistics costs or notifying real drivers.
-* **Integrated System Logs**: Monitor API requests, webhook deliveries, and order synchronization directly inside the WooCommerce admin settings tab.
-* **Fail-Safe Webhook & CRON Sync**: Bidirectional status updates via secure REST webhook with 30-minute background CRON fallback reconciliation.
+* **Cotización de Tarifas en Tiempo Real**: Calcula el valor del envío y tiempos de entrega estimados en el checkout según la ubicación de tu bodega de despacho y la dirección del cliente.
+* **Despacho Automático de Repartidores**: Emite solicitudes de despacho automáticas a la flota de Veez / VeezDelivery cuando un pedido entra al estado configurado (ej: Procesando o Pagado).
+* **Validación de RUT Chileno (Módulo 11)**: Formateo automático (con puntos y guion) y verificación matemática del RUT compatible de forma nativa con el Checkout Clásico y Bloques Gutenberg (React 18).
+* **Compatibilidad Total con HPOS**: Soporte oficial y declarado para el almacenamiento de pedidos de alto rendimiento de WooCommerce (High-Performance Order Storage).
+* **Código PIN de Entrega Segura**: Genera un código PIN de verificación único para cada despacho para una entrega verificada sin fraudes ni suplantaciones.
+* **Seguimiento GPS en Vivo**: Inserta enlaces interactivos de rastreo en tiempo real en los detalles de compra y notificaciones por correo para que el cliente siga la ruta del repartidor en el mapa.
+* **Modo Pruebas / Sandbox Integrado**: Realiza simulaciones completas de cotización y compras de prueba sin incurrir en costos de envío ni notificar a repartidores reales.
+* **Visor de Logs del Sistema**: Monitorea peticiones a la API, eventos de webhooks y sincronizaciones de pedidos directamente desde el panel de administración de WooCommerce.
+* **Sincronización Bidireccional Segura**: Actualización inmediata de estados de entrega mediante Webhooks REST cifrados y conciliación automática en segundo plano cada 30 minutos vía WP-Cron.
+* **Nuevo Estado de Pedido "Entregado"**: Registra el estado nativo `wc-delivered` en WooCommerce para marcar automáticamente las órdenes completadas con éxito por el conductor.
 
-== External Service Disclosure ==
+### Idiomas y Localización Nativa para Chile (es_CL)
 
-This plugin communicates directly with the VeezDelivery Cloud Logistics Platform (https://veez.cl) via REST API endpoints (https://api.veez.cl/api/v1) to calculate real-time shipping rates, geocode addresses, and automatically dispatch couriers.
+El plugin incluye soporte nativo completo de traducción e internacionalización:
+* **Español de Chile (`es_CL`)**: Diseñado especialmente para el comercio electrónico en Chile con terminología local (RUT con validación Módulo 11, comunas y regiones chilenas, bodegas físicas de despacho, chofer/repartidor y código PIN de entrega).
+* **Español estándar (`es_ES`)**: Para tiendas y administradores de habla hispana en general.
+* **Inglés (`en_US`)**: Para tiendas y desarrolladores internacionales.
 
-**Data sent to VeezDelivery:**
-* Destination address, postal code, and geocoded coordinates for routing.
-* Order weight, item count, and product line items to match fleet vehicle limits.
-* Customer name, recipient phone, and Chilean RUT for secure courier handoff.
-* Store warehouse origin address and WooCommerce order reference ID.
+---
 
-**Data received from VeezDelivery:**
-* Real-time shipping options, dynamic tariffs, and estimated delivery durations.
-* Driver assignments, vehicle details, delivery status changes, and GPS live tracking links.
-* Delivery security PIN (PIN de Entrega) for verification.
+### English Summary (Resumen en Inglés)
 
-**Third-Party Terms & Privacy:**
-* [Terms of Service](https://veez.cl/terminos)
-* [Privacy Policy](https://veez.cl/privacidad)
+**VeezDelivery** (also known as **Veez** or **Veez Delivery**) is the official express shipping and on-demand courier dispatch plugin for WooCommerce in Chile. It calculates real-time shipping rates at checkout, validates Chilean RUT with the Modulo 11 algorithm, automates courier dispatch upon payment confirmation, provides live GPS tracking, and generates unique Delivery PIN codes for secure parcel handover. HPOS compatible and includes sandbox mode for testing. Full native support for Chilean Spanish (`es_CL`).
+
+== Declaración de Servicios Externos ==
+
+Este plugin se comunica directamente con la plataforma logística en la nube de Veez / VeezDelivery (https://veez.cl) mediante endpoints REST seguros (https://api.veez.cl/api/v1) para cotizar tarifas en tiempo real, geocodificar direcciones y solicitar repartidores automáticamente.
+
+**Datos transmitidos a Veez / VeezDelivery:**
+* Dirección de destino, comuna/ciudad, región y coordenadas para cálculo de ruta y tarifa.
+* Peso total del carrito, dimensiones y detalle de productos para validar límites de carga de los vehículos.
+* Nombre del destinatario, teléfono de contacto y RUT para verificación de entrega.
+* Dirección de origen (bodega física de la tienda) y número de referencia del pedido WooCommerce.
+
+**Datos recibidos desde Veez / VeezDelivery:**
+* Servicios de envío disponibles, tarifas dinámicas y tiempos estimados de entrega.
+* Asignación de conductor, detalles del vehículo, cambios de estado y enlace de seguimiento GPS en vivo.
+* Código PIN de entrega de seguridad para validar la recepción conforme.
+
+**Términos de servicio y privacidad:**
+* [Términos del Servicio](https://veez.cl/terminos)
+* [Política de Privacidad](https://veez.cl/privacidad)
 
 == Installation ==
 
-1. Upload the `veezdelivery-shipping-for-woocommerce` folder to your WordPress `/wp-content/plugins/` directory, or install the `.zip` file via **Plugins** > **Add New** > **Upload Plugin**.
-2. Activate the plugin through the **Plugins** screen in WordPress.
-3. Navigate to **WooCommerce** > **Settings** > **Integration** > **VeezDelivery**.
-4. Enter your Live and Sandbox API keys obtained from your VeezDelivery business dashboard.
-5. Go to **WooCommerce** > **Settings** > **Shipping** > **Shipping Zones**, add or edit a shipping zone, and add the **VeezDelivery Express Shipping** method.
-6. Configure your pickup warehouse address or select your default store location.
+1. Sube la carpeta `veezdelivery-shipping-for-woocommerce` al directorio `/wp-content/plugins/` de tu sitio WordPress, o instala directamente el archivo `.zip` desde **Plugins** > **Añadir nuevo** > **Subir plugin**.
+2. Activa el plugin a través del menú **Plugins** en WordPress.
+3. Ve a **WooCommerce** > **Ajustes** > **Integración** > **VeezDelivery**.
+4. Introduce tu clave API de Producción y/o Sandbox obtenida desde el panel de comercio de Veez / VeezDelivery (https://veez.cl).
+5. Dirígete a **WooCommerce** > **Ajustes** > **Envío** > **Zonas de envío**, añade o edita una zona e incorpora el método de envío **VeezDelivery – Envíos Express**.
+6. Selecciona la bodega física de despacho correspondiente y guarda los cambios.
 
 == Frequently Asked Questions ==
 
-= Where do I obtain my VeezDelivery API credentials? =
-You can generate your API Key and Secret directly from your VeezDelivery business account dashboard at https://veez.cl.
+= ¿Qué es Veez / VeezDelivery? =
+Veez (VeezDelivery) es una plataforma tecnológica de logística express y delivery en Chile que permite realizar envíos inmediatos y programados para tiendas de comercio electrónico, conectando comercios con una flota distribuida de repartidores.
 
-= Does this plugin support WooCommerce High-Performance Order Storage (HPOS)? =
-Yes. VeezDelivery Shipping is fully declared and tested for WooCommerce HPOS (custom order tables) as well as legacy WordPress postmeta storage.
+= ¿Cómo buscar e instalar Veez en WordPress? =
+Puedes encontrar el plugin buscando **veez**, **veez delivery** o **veezdelivery** en el buscador de plugins de tu panel de WordPress (**Plugins** > **Añadir nuevo**) o en el directorio de WordPress.org.
 
-= How does the Sandbox / Test Mode work? =
-When Test Mode is enabled in **WooCommerce** > **Settings** > **Integration** > **VeezDelivery**, the plugin uses your Sandbox API key to simulate checkout rates and driver dispatches without booking actual couriers or incurring fees.
+= ¿El plugin está traducido a Español de Chile (es_CL)? =
+Sí, 100%. El plugin incluye los archivos de traducción oficiales compilados `languages/veezdelivery-shipping-for-woocommerce-es_CL.mo` y `veezdelivery-shipping-for-woocommerce-es_CL.po`. Al instalar el plugin en cualquier tienda WooCommerce configurada en Español de Chile (`es_CL`), toda la interfaz de administración, ajustes de bodega, estados de despacho, notas de pedido y campos de checkout se mostrarán automáticamente en español chileno.
 
-= What custom order statuses does the plugin register? =
-It registers the custom status **Delivered** (`wc-delivered`), allowing store owners to distinguish dispatched orders that have been successfully confirmed by the driver.
+= ¿Cómo obtengo mis credenciales de API de Veez? =
+Puedes generar tus claves API (Producción y Sandbox) directamente desde tu panel de comercio en https://veez.cl en la sección de integraciones y desarrolladores.
 
-= How is the Delivery Security PIN verified? =
-When an order is dispatched, a security PIN is generated and visible in the customer order details and order confirmation email. The customer shares this PIN with the courier upon arrival to confirm delivery receipt.
+= ¿Cómo se calculan las tarifas en tiempo real? =
+Al momento en que el cliente ingresa su dirección en el checkout, el plugin envía el peso de los productos y la distancia desde tu bodega de despacho a los servidores de Veez, devolviendo de inmediato las opciones de transporte disponibles y su costo exacto.
+
+= ¿Funciona la validación de RUT chileno con bloques Gutenberg? =
+Sí. El validador incluye compatibilidad nativa con React 18 y el sistema de eventos del Checkout de Bloques de WooCommerce, formateando automáticamente con puntos y guion y validando el dígito verificador mediante el algoritmo Módulo 11.
+
+= ¿Es compatible con WooCommerce HPOS? =
+Sí. El plugin cuenta con compatibilidad oficial declarada para las tablas de pedidos de alto rendimiento (HPOS) de WooCommerce.
+
+= ¿Qué es el Código PIN de Entrega? =
+Es un código de seguridad único generado al momento del despacho. El cliente lo visualiza en su comprobante y correos de compra, y debe entregárselo al repartidor al recibir el paquete para verificar la entrega conforme.
+
+= ¿Cómo funciona el Modo Sandbox / Pruebas? =
+Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API Sandbox de Veez. Esto permite probar cotizaciones en el carrito y simular compras completas sin generar cargos reales ni notificar a conductores en calle.
 
 == Screenshots ==
 
-1. Global Integration settings screen with API credentials and system log viewer.
-2. Shipping Zone configuration with origin warehouse selection.
-3. Checkout page with Chilean RUT Module 11 validation and real-time shipping quote.
-4. Customer thank-you page displaying live tracking map link and delivery PIN.
+1. Configuración global de la integración con credenciales de API, selector Sandbox y visor de logs del sistema.
+2. Configuración de zona de envío con selección de bodega de origen y tipos de vehículo habilitados.
+3. Validación en tiempo real del RUT chileno en el checkout y cotización de envío express.
+4. Interfaz de seguimiento para el cliente con enlace al mapa GPS en vivo y Código PIN de Entrega.
 
 == Changelog ==
 
+= 2.1.0 =
+* Idioma y Enfoque: Documentación y textos 100% enfocados en español para Chile y Latinoamérica, con optimización SEO para búsquedas de "veez", "veez delivery" y "veezdelivery".
+* Catálogos de Traducción: Soporte Gettext completo para Español de Chile (`es_CL`), Español estándar (`es_ES`) e Inglés (`en_US`).
+* Arquitectura Modular: Modularización del núcleo del plugin en servicios desacoplados y traits especializados para máximo rendimiento y estabilidad.
+* Despacho Automático: Emisión de solicitudes desacoplada en `VeezDelivery_Order_Dispatcher`.
+* Estado de Pedido: Registro y transición nativa al nuevo estado personalizado "Entregado" (`wc-delivered`).
+* Estándares: Compatibilidad total con HPOS y estándares oficiales de desarrollo de WordPress.org.
+
 = 2.0.2 =
-* Feature: Official compatibility declaration for WooCommerce High-Performance Order Storage (HPOS / custom order tables).
-* Security: Added explicit `current_user_can('manage_woocommerce')` capability verification on administrative log purging.
-* Fix: Unified delivery security PIN nomenclature across templates, admin notes, and emails in place of legacy OTP labels.
-* Improvement: Switched script enqueue cache-busting to static plugin version constant (`VEEZ_VERSION`) for production environments.
-* Testing: Verified compatibility with WordPress 6.7 and WooCommerce 9.3.
+* HPOS: Compatibilidad oficial declarada con High-Performance Order Storage de WooCommerce.
+* Seguridad: Verificación estricta de capacidades (`manage_woocommerce`) en la gestión de logs.
+* Terminología: Unificación del término "Código PIN de Entrega" en comprobantes, notas y correos.
+* Optimización: Versionado dinámico de scripts para control de caché en navegadores.
 
 = 2.0.1 =
-* Fix: Real-time Chilean RUT formatting and Module 11 check-digit validation in classic and Gutenberg checkout blocks.
-* Fix: Multi-instance warehouse metadata persistence in WordPress database options.
+* Validación de RUT chileno (Módulo 11) en tiempo real para Checkout Clásico y Bloques Gutenberg.
+* Persistencia de bodegas físicas de origen por cada zona de envío.
 
 = 2.0.0 =
-* Initial public release with real-time rate calculations, automated dispatching, and bidirectional webhook sync.
+* Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
 
-= 2.0.2 =
-Upgrades to full WooCommerce HPOS compatibility, reinforced security checks, and updated platform standards.
+= 2.1.0 =
+Actualización recomendada: Enfoque 100% en español, optimización de búsqueda para Veez / Veez Delivery, arquitectura modular y nuevo estado "Entregado".
