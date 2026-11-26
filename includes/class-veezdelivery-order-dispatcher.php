@@ -281,19 +281,23 @@ class VeezDelivery_Order_Dispatcher {
                 $is_test_resp = ! empty( $response['is_test'] ) || ( $test_mode === 'yes' );
                 $test_tag     = $is_test_resp ? '🧪 [MODO PRUEBAS] ' : '📦 ';
 
+                $pin_code     = $response['pin'] ?? $response['delivery_pin'] ?? $response['otp'] ?? '';
+                $tracking_link = $response['tracking_url'] ?? ( 'https://veez.cl/track/' . $response['booking_id'] );
+
                 $order->update_meta_data( '_veez_dispatched', 'yes' );
                 $order->update_meta_data( '_veez_booking_id', $response['booking_id'] );
-                $order->update_meta_data( '_veez_otp', $response['otp'] ?? '' );
+                $order->update_meta_data( '_veez_pin', $pin_code );
+                $order->update_meta_data( '_veez_otp', $pin_code );
                 $order->update_meta_data( '_veez_is_test', $is_test_resp ? 'yes' : 'no' );
                 $order->update_meta_data( '_veez_delivery_status', 'pending' );
-                $order->update_meta_data( '_veez_tracking_url', $response['tracking_url'] ?? '' );
+                $order->update_meta_data( '_veez_tracking_url', $tracking_link );
 
                 $note = $test_tag . sprintf(
                     /* translators: 1: order reference, 2: delivery PIN, 3: tracking url */
                     __( 'VeezDelivery: Despacho creado con éxito. Ref: %1$s. Código PIN de Entrega: %2$s. Enlace de seguimiento: %3$s', 'veezdelivery-shipping-for-woocommerce' ),
                     ( $response['reference'] ?? $response['booking_id'] ),
-                    ( $response['otp'] ?? 'No disponible' ),
-                    ( $response['tracking_url'] ?? 'No disponible' )
+                    ( ! empty( $pin_code ) ? $pin_code : 'No disponible' ),
+                    $tracking_link
                 );
                 if ( $is_test_resp ) {
                     $note .= __( ' (Simulado en Sandbox: NO despacha repartidores reales)', 'veezdelivery-shipping-for-woocommerce' );
@@ -303,6 +307,7 @@ class VeezDelivery_Order_Dispatcher {
                 $order->save();
 
                 $api_client->log( sprintf( 'Auto-dispatch successful for Order #%d. Booking ID: %s', $order_id, $response['booking_id'] ), 'info' );
+
             } else {
                 $error_message = isset( $response['error']['message'] ) ? $response['error']['message'] : ( $response['error'] ?? __( 'Error de respuesta desconocido de la API', 'veezdelivery-shipping-for-woocommerce' ) );
                 /* translators: %s: error message details */

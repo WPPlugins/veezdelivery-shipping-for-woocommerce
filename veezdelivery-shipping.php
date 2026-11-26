@@ -3,7 +3,7 @@
  * Plugin Name: VeezDelivery – Envíos y Despachos para WooCommerce
  * Plugin URI: https://veez.cl/integraciones/woocommerce
  * Description: Veez (Veez Delivery / VeezDelivery): Envíos y despachos express en Chile con cálculo de tarifas en tiempo real, validación de RUT chileno, despacho automático y seguimiento GPS para WooCommerce.
- * Version: 2.1.0
+ * Version: 2.1.1
  * Author: VeezDelivery
  * Author URI: https://veez.cl
  * Text Domain: veezdelivery-shipping-for-woocommerce
@@ -47,7 +47,7 @@ if ( defined( 'VEEZDELIVERY_VERSION' ) ) {
     return;
 }
 
-define( 'VEEZDELIVERY_VERSION', '2.1.0' );
+define( 'VEEZDELIVERY_VERSION', '2.1.1' );
 if ( ! defined( 'VEEZDELIVERY_PLUGIN_DIR' ) ) {
     define( 'VEEZDELIVERY_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 }
@@ -86,6 +86,7 @@ if ( ! function_exists( 'veezdelivery_init_modules' ) ) {
         }
 
         // Modular core classes
+        require_once VEEZ_PLUGIN_DIR . 'includes/class-veezdelivery-sentry.php';
         require_once VEEZ_PLUGIN_DIR . 'includes/class-veezdelivery-api.php';
         require_once VEEZ_PLUGIN_DIR . 'includes/class-wc-integration-veezdelivery.php';
         require_once VEEZ_PLUGIN_DIR . 'includes/class-wc-shipping-veezdelivery.php';
@@ -103,6 +104,7 @@ if ( ! function_exists( 'veezdelivery_init_modules' ) ) {
         new VeezDelivery_Checkout();
 
         // Initialize static event dispatchers and custom statuses
+        VeezDelivery_Sentry::init();
         VeezDelivery_Order_Dispatcher::init();
         VeezDelivery_Custom_Status::init();
     }

@@ -97,6 +97,14 @@ class VeezDelivery_Integration extends WC_Integration {
                 'description' => __( 'Envía un correo de notificación al administrador de la tienda tan pronto como el repartidor confirme la entrega.', 'veezdelivery-shipping-for-woocommerce' ),
                 'desc_tip'    => false,
             ),
+            'enable_telemetry' => array(
+                'title'       => __( 'Reportes de Errores (Sentry)', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'checkbox',
+                'label'       => __( 'Enviar reportes técnicos anónimos de errores del plugin a VeezDelivery', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => 'no',
+                'description' => __( 'Opcional (opt-in): ayuda al equipo técnico de VeezDelivery a detectar fallos de conexión o compatibilidad más rápido. No envía datos personales de clientes ni claves API.', 'veezdelivery-shipping-for-woocommerce' ),
+                'desc_tip'    => false,
+            ),
         );
     }
 

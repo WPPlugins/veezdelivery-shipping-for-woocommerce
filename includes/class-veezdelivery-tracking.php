@@ -36,12 +36,13 @@ class VeezDelivery_Tracking {
         $status       = $order->get_meta( '_veez_delivery_status' );
         $driver_name  = $order->get_meta( '_veez_driver_name' );
         $driver_phone = $order->get_meta( '_veez_driver_phone' );
-        $tracking_url = $order->get_meta( '_veez_tracking_url' );
-        $otp          = $order->get_meta( '_veez_otp' );
+        $tracking_url = $order->get_meta( '_veez_tracking_url' ) ?: ( 'https://veez.cl/track/' . $booking_id );
+        $otp          = $order->get_meta( '_veez_pin' ) ?: $order->get_meta( '_veez_otp' );
 
         if ( empty( $booking_id ) ) {
             return;
         }
+
 
         $status_label = $this->get_status_label( $status );
         ?>
@@ -102,12 +103,13 @@ class VeezDelivery_Tracking {
         $booking_id   = $order->get_meta( '_veez_booking_id' );
         $status       = $order->get_meta( '_veez_delivery_status' );
         $driver_name  = $order->get_meta( '_veez_driver_name' );
-        $tracking_url = $order->get_meta( '_veez_tracking_url' );
-        $otp          = $order->get_meta( '_veez_otp' );
+        $tracking_url = $order->get_meta( '_veez_tracking_url' ) ?: ( 'https://veez.cl/track/' . $booking_id );
+        $otp          = $order->get_meta( '_veez_pin' ) ?: $order->get_meta( '_veez_otp' );
 
         if ( empty( $booking_id ) ) {
             return;
         }
+
 
         $status_label = $this->get_status_label( $status );
         ?>

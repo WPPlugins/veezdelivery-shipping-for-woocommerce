@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.0
+Stable tag: 2.1.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -65,6 +65,10 @@ Este plugin se comunica directamente con la plataforma logística en la nube de 
 * [Términos del Servicio](https://veez.cl/terminos)
 * [Política de Privacidad](https://veez.cl/privacidad)
 
+**Reportes opcionales de errores técnicos (Sentry — Opt-in):**
+De forma estrictamente opcional (desactivado por defecto), el administrador puede habilitar el envío de reportes técnicos anónimos de errores del plugin a Sentry (https://sentry.io) desde los ajustes de integración para acelerar el diagnóstico de fallos. Solo se transmiten mensajes de error técnico, versión de WordPress/WooCommerce/PHP y nombre del endpoint afectado; nunca se envían datos personales de clientes ni claves API.
+* [Política de Privacidad de Sentry](https://sentry.io/privacy/)
+
 == Installation ==
 
 1. Sube la carpeta `veezdelivery-shipping-for-woocommerce` al directorio `/wp-content/plugins/` de tu sitio WordPress, o instala directamente el archivo `.zip` desde **Plugins** > **Añadir nuevo** > **Subir plugin**.
@@ -112,6 +116,10 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.1.1 =
+* Observabilidad (Opt-in): Integración liviana y aislada de reportes técnicos de errores a Sentry (cero dependencias externas, desactivada por defecto en Ajustes > Integración > VeezDelivery, sin PII).
+* Estabilidad: Captura de errores de conexión API, respuestas HTTP 5xx, JSON inválido y errores fatales aislados al directorio del plugin.
+
 = 2.1.0 =
 * Idioma y Enfoque: Documentación y textos 100% enfocados en español para Chile y Latinoamérica, con optimización SEO para búsquedas de "veez", "veez delivery" y "veezdelivery".
 * Catálogos de Traducción: Soporte Gettext completo para Español de Chile (`es_CL`), Español estándar (`es_ES`) e Inglés (`en_US`).
@@ -134,6 +142,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.1.1 =
+Agrega reportes técnicos de errores opcionales (opt-in) con Sentry para diagnóstico rápido sin dependencias externas.
 
 = 2.1.0 =
 Actualización recomendada: Enfoque 100% en español, optimización de búsqueda para Veez / Veez Delivery, arquitectura modular y nuevo estado "Entregado".
