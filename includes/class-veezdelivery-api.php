@@ -104,6 +104,10 @@ class VeezDelivery_API {
         $site_url       = function_exists( 'home_url' ) ? home_url() : '';
         $plugin_version = defined( 'VEEZDELIVERY_WC_VERSION' ) ? VEEZDELIVERY_WC_VERSION : ( defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '' );
 
+        $sentry_tx = class_exists( 'VeezDelivery_Sentry' )
+            ? VeezDelivery_Sentry::start_transaction( sprintf( '%s %s', strtoupper( $method ), ltrim( $endpoint, '/' ) ), 'http.client' )
+            : null;
+
         $headers = array(
             'Content-Type'  => 'application/json',
             'Authorization' => 'Bearer ' . $api_key,
@@ -111,6 +115,9 @@ class VeezDelivery_API {
             'X-Platform'    => 'woocommerce',
         );
 
+        if ( ! empty( $sentry_tx['sentry_trace'] ) ) {
+            $headers['sentry-trace'] = $sentry_tx['sentry_trace'];
+        }
         if ( ! empty( $site_url ) ) {
             $headers['X-Store-Url'] = $site_url;
         }
@@ -144,15 +151,23 @@ class VeezDelivery_API {
         if ( is_wp_error( $response ) ) {
             $this->log( 'HTTP Request failed: ' . $response->get_error_message(), 'error' );
             if ( class_exists( 'VeezDelivery_Sentry' ) ) {
+                $tx_tags = array(
+                    'endpoint'  => $endpoint,
+                    'method'    => $method,
+                    'test_mode' => $is_test_mode ? 'true' : 'false',
+                );
                 VeezDelivery_Sentry::capture_message(
                     'WooCommerce API request failed: ' . $response->get_error_message(),
                     'error',
-                    array(
-                        'endpoint'  => $endpoint,
-                        'method'    => $method,
-                        'test_mode' => $is_test_mode ? 'true' : 'false',
-                    )
+                    $tx_tags
                 );
+                VeezDelivery_Sentry::capture_log(
+                    'error',
+                    'WooCommerce API request failed: ' . $response->get_error_message(),
+                    $tx_tags,
+                    $sentry_tx ? $sentry_tx['trace_id'] : null
+                );
+                VeezDelivery_Sentry::finish_transaction( $sentry_tx, 'internal_error', $tx_tags );
             }
             return $response;
         }
@@ -165,17 +180,27 @@ class VeezDelivery_API {
         if ( $response_code < 200 || $response_code >= 300 ) {
             $error_data = json_decode( $response_body, true );
             $error_msg  = isset( $error_data['error']['message'] ) ? $error_data['error']['message'] : __( 'Error en el servidor de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' );
-            if ( $response_code >= 500 && class_exists( 'VeezDelivery_Sentry' ) ) {
-                VeezDelivery_Sentry::capture_message(
-                    sprintf( 'WooCommerce API HTTP %d on %s: %s', $response_code, $endpoint, $error_msg ),
-                    'error',
-                    array(
-                        'endpoint'    => $endpoint,
-                        'method'      => $method,
-                        'http_status' => (string) $response_code,
-                        'test_mode'   => $is_test_mode ? 'true' : 'false',
-                    )
+            if ( class_exists( 'VeezDelivery_Sentry' ) ) {
+                $err_tags = array(
+                    'endpoint'    => $endpoint,
+                    'method'      => $method,
+                    'http_status' => (string) $response_code,
+                    'test_mode'   => $is_test_mode ? 'true' : 'false',
                 );
+                if ( $response_code >= 500 ) {
+                    VeezDelivery_Sentry::capture_message(
+                        sprintf( 'WooCommerce API HTTP %d on %s: %s', $response_code, $endpoint, $error_msg ),
+                        'error',
+                        $err_tags
+                    );
+                }
+                VeezDelivery_Sentry::capture_log(
+                    $response_code >= 500 ? 'error' : 'warn',
+                    sprintf( 'WooCommerce API HTTP %d on %s: %s', $response_code, $endpoint, $error_msg ),
+                    $err_tags,
+                    $sentry_tx ? $sentry_tx['trace_id'] : null
+                );
+                VeezDelivery_Sentry::finish_transaction( $sentry_tx, $response_code >= 500 ? 'internal_error' : 'invalid_argument', $err_tags );
             }
             return new WP_Error( 'api_error', $error_msg, array( 'status' => $response_code ) );
         }
@@ -183,17 +208,35 @@ class VeezDelivery_API {
         $data = json_decode( $response_body, true );
         if ( json_last_error() !== JSON_ERROR_NONE ) {
             if ( class_exists( 'VeezDelivery_Sentry' ) ) {
+                $json_tags = array(
+                    'endpoint'    => $endpoint,
+                    'method'      => $method,
+                    'http_status' => (string) $response_code,
+                );
                 VeezDelivery_Sentry::capture_message(
                     sprintf( 'Invalid JSON response on %s: %s', $endpoint, json_last_error_msg() ),
                     'error',
-                    array(
-                        'endpoint'    => $endpoint,
-                        'method'      => $method,
-                        'http_status' => (string) $response_code,
-                    )
+                    $json_tags
                 );
+                VeezDelivery_Sentry::finish_transaction( $sentry_tx, 'data_loss', $json_tags );
             }
             return new WP_Error( 'invalid_json', __( 'Respuesta JSON inválida de la API de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' ) );
+        }
+
+        if ( class_exists( 'VeezDelivery_Sentry' ) && $sentry_tx ) {
+            $ok_tags = array(
+                'endpoint'    => $endpoint,
+                'method'      => $method,
+                'http_status' => (string) $response_code,
+                'test_mode'   => $is_test_mode ? 'true' : 'false',
+            );
+            VeezDelivery_Sentry::capture_log(
+                'info',
+                sprintf( 'WooCommerce API %s %s -> HTTP %d', $method, $endpoint, $response_code ),
+                $ok_tags,
+                $sentry_tx['trace_id']
+            );
+            VeezDelivery_Sentry::finish_transaction( $sentry_tx, 'ok', $ok_tags );
         }
 
         return $data;

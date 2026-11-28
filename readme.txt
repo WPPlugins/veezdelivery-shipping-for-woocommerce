@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.3
+Stable tag: 2.1.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,9 +116,13 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.1.4 =
+* Observabilidad Completa (Opt-in): Soporte nativo en Sentry para Logs estructurados, Distributed Tracing (`sentry-trace`), Application Metrics (`veez.wc.api.requests` / `duration_ms`) y PHP Excimer Profiling sin dependencias externas.
+* Mejora UX: Mensajes de activación de conexión simplificados y claros en Ajustes > Integración > VeezDelivery.
+
 = 2.1.3 =
 * Conexiones por Sitio Web (Multi-Hosting): Envío automático de cabeceras `X-Store-Url`, `X-Platform` y `X-Plugin-Version` en todas las llamadas a la API para identificar cada tienda WordPress como una conexión independiente.
-* Activación Inmediata: Handshake automático (`POST /api/v1/merchants/connections/activate`) al guardar credenciales en Ajustes > Integración > VeezDelivery, activando el sitio al instante sin esperar aprobación previa y mostrando el estado de conexión en pantalla.
+* Activación Inmediata: Handshake automático (`POST /api/v1/merchants/connections/activate`) al guardar credenciales en Ajustes > Integración > VeezDelivery, activando el sitio al instante y mostrando el estado de conexión en pantalla.
 
 = 2.1.2 =
 * Corrección en Ajustes de Integración: Se eliminó el `<form>` anidado del botón "Limpiar Logs" que cerraba prematuramente el formulario principal de WooCommerce (`#mainform`), corrigiendo la alineación y el guardado del botón "Guardar cambios".

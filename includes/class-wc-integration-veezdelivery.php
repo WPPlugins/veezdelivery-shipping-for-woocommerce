@@ -85,7 +85,7 @@ class VeezDelivery_Integration extends WC_Integration {
             WC_Admin_Settings::add_message(
                 sprintf(
                     /* translators: %s: connected website host */
-                    __( 'VeezDelivery: Conexión activada inmediatamente para el sitio %s (sin aprobación previa requerida).', 'veezdelivery-shipping-for-woocommerce' ),
+                    __( 'VeezDelivery: Conexión activada inmediatamente para el sitio %s.', 'veezdelivery-shipping-for-woocommerce' ),
                     $host
                 )
             );
