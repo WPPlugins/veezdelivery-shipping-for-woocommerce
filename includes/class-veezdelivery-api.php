@@ -101,11 +101,22 @@ class VeezDelivery_API {
 
         $url = rtrim( $this->api_url, '/' ) . '/' . ltrim( $endpoint, '/' );
 
+        $site_url       = function_exists( 'home_url' ) ? home_url() : '';
+        $plugin_version = defined( 'VEEZDELIVERY_WC_VERSION' ) ? VEEZDELIVERY_WC_VERSION : ( defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '' );
+
         $headers = array(
             'Content-Type'  => 'application/json',
             'Authorization' => 'Bearer ' . $api_key,
             'X-API-Key'     => $api_key,
+            'X-Platform'    => 'woocommerce',
         );
+
+        if ( ! empty( $site_url ) ) {
+            $headers['X-Store-Url'] = $site_url;
+        }
+        if ( ! empty( $plugin_version ) ) {
+            $headers['X-Plugin-Version'] = $plugin_version;
+        }
 
         if ( $is_test_mode ) {
             $headers['X-Test-Mode'] = 'true';
@@ -225,6 +236,28 @@ class VeezDelivery_API {
      */
     public function get_warehouses() {
         return $this->request( 'woocommerce/warehouses', 'GET' );
+    }
+
+    /**
+     * Register and auto-activate this WordPress/WooCommerce hosting as an independent connection.
+     *
+     * @return array|WP_Error
+     */
+    public function activate_connection() {
+        $site_url       = function_exists( 'home_url' ) ? home_url() : '';
+        $site_name      = function_exists( 'get_bloginfo' ) ? get_bloginfo( 'name' ) : '';
+        $plugin_version = defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '';
+
+        $payload = array(
+            'site_url'       => $site_url,
+            'platform'       => 'woocommerce',
+            'plugin_version' => $plugin_version,
+        );
+        if ( ! empty( $site_name ) ) {
+            $payload['name'] = substr( sanitize_text_field( $site_name ), 0, 120 );
+        }
+
+        return $this->request( 'merchants/connections/activate', 'POST', $payload );
     }
 
     /**

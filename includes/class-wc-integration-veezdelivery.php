@@ -28,6 +28,73 @@ class VeezDelivery_Integration extends WC_Integration {
     }
 
     /**
+     * Save settings and perform an instant hosting connection handshake with VeezDelivery.
+     *
+     * @return bool
+     */
+    public function process_admin_options() {
+        $saved = parent::process_admin_options();
+
+        $is_test_mode = 'yes' === $this->get_option( 'test_mode', 'no' );
+        $active_key   = $is_test_mode
+            ? trim( (string) $this->get_option( 'test_api_key', '' ) )
+            : trim( (string) $this->get_option( 'api_key', '' ) );
+
+        if ( empty( $active_key ) || ! class_exists( 'VeezDelivery_API' ) ) {
+            return $saved;
+        }
+
+        $api      = new VeezDelivery_API();
+        $response = $api->activate_connection();
+
+        if ( is_wp_error( $response ) ) {
+            $err_msg = $response->get_error_message();
+            update_option(
+                'veezdelivery_connection_status',
+                array(
+                    'connected'   => false,
+                    'status'      => 'error',
+                    'message'     => $err_msg,
+                    'host'        => function_exists( 'home_url' ) ? home_url() : '',
+                    'checked_at'  => current_time( 'mysql' ),
+                ),
+                false
+            );
+            WC_Admin_Settings::add_error(
+                sprintf(
+                    /* translators: %s: error message returned by VeezDelivery */
+                    __( 'VeezDelivery: No se pudo activar la conexión de este sitio web (%s). Verifica tu clave API y el estado de la conexión en tu panel.', 'veezdelivery-shipping-for-woocommerce' ),
+                    $err_msg
+                )
+            );
+        } elseif ( ! empty( $response['success'] ) ) {
+            $conn = isset( $response['connection'] ) && is_array( $response['connection'] ) ? $response['connection'] : array();
+            $host = isset( $conn['host'] ) ? $conn['host'] : ( function_exists( 'home_url' ) ? home_url() : '' );
+            update_option(
+                'veezdelivery_connection_status',
+                array(
+                    'connected'     => true,
+                    'status'        => isset( $conn['status'] ) ? $conn['status'] : 'active',
+                    'connection_id' => isset( $conn['id'] ) ? $conn['id'] : '',
+                    'host'          => $host,
+                    'environment'   => isset( $conn['environment'] ) ? $conn['environment'] : 'production',
+                    'checked_at'    => current_time( 'mysql' ),
+                ),
+                false
+            );
+            WC_Admin_Settings::add_message(
+                sprintf(
+                    /* translators: %s: connected website host */
+                    __( 'VeezDelivery: Conexión activada inmediatamente para el sitio %s (sin aprobación previa requerida).', 'veezdelivery-shipping-for-woocommerce' ),
+                    $host
+                )
+            );
+        }
+
+        return $saved;
+    }
+
+    /**
      * Define the form fields for this integration.
      */
     public function init_form_fields() {
@@ -142,6 +209,24 @@ class VeezDelivery_Integration extends WC_Integration {
     public function admin_options() {
         if ( isset( $_GET['veezdelivery_logs_cleared'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['veezdelivery_logs_cleared'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
             echo '<div class="notice notice-success is-dismissible" style="border-radius: 8px; border-left-color: #10B981;"><p>' . esc_html__( 'Logs del sistema de VeezDelivery eliminados con éxito.', 'veezdelivery-shipping-for-woocommerce' ) . '</p></div>';
+        }
+
+        $conn_status = get_option( 'veezdelivery_connection_status', array() );
+        if ( ! empty( $conn_status ) && is_array( $conn_status ) ) {
+            if ( ! empty( $conn_status['connected'] ) ) {
+                echo '<div class="notice notice-success" style="border-radius: 8px; border-left-color: #16A34A; margin: 12px 0;"><p><strong>' .
+                    esc_html__( 'Sitio conectado y activo:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
+                    esc_html( isset( $conn_status['host'] ) ? $conn_status['host'] : '' ) .
+                    ' &middot; ' .
+                    esc_html__( 'Última verificación:', 'veezdelivery-shipping-for-woocommerce' ) . ' ' .
+                    esc_html( isset( $conn_status['checked_at'] ) ? $conn_status['checked_at'] : '' ) .
+                    '</p></div>';
+            } elseif ( ! empty( $conn_status['message'] ) ) {
+                echo '<div class="notice notice-error" style="border-radius: 8px; border-left-color: #DC2626; margin: 12px 0;"><p><strong>' .
+                    esc_html__( 'Error de conexión del sitio:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
+                    esc_html( $conn_status['message'] ) .
+                    '</p></div>';
+            }
         }
 
         // Render standard WooCommerce settings table
