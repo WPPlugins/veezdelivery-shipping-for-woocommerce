@@ -98,7 +98,7 @@ class VeezDelivery_Integration extends WC_Integration {
                 'desc_tip'    => false,
             ),
             'enable_telemetry' => array(
-                'title'       => __( 'Reportes de Errores (Sentry)', 'veezdelivery-shipping-for-woocommerce' ),
+                'title'       => __( 'Reportes de Errores', 'veezdelivery-shipping-for-woocommerce' ),
                 'type'        => 'checkbox',
                 'label'       => __( 'Enviar reportes técnicos anónimos de errores del plugin a VeezDelivery', 'veezdelivery-shipping-for-woocommerce' ),
                 'default'     => 'no',
@@ -109,15 +109,38 @@ class VeezDelivery_Integration extends WC_Integration {
     }
 
     /**
+     * Handle clearing VeezDelivery system logs via admin-post.php.
+     * Avoids placing a nested <form> inside WooCommerce's #mainform, which would
+     * prematurely close #mainform and break the "Save changes" button.
+     */
+    public static function handle_clear_logs() {
+        check_admin_referer( 'veezdelivery_clear_logs_action', 'veezdelivery_clear_logs_nonce' );
+
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_die( esc_html__( 'No tienes permisos suficientes para realizar esta acción.', 'veezdelivery-shipping-for-woocommerce' ) );
+        }
+
+        delete_option( 'veezdelivery_system_logs' );
+
+        $redirect_url = add_query_arg(
+            array(
+                'page'                      => 'wc-settings',
+                'tab'                       => 'integration',
+                'section'                   => 'veezdelivery_integration',
+                'veezdelivery_logs_cleared' => '1',
+            ),
+            admin_url( 'admin.php' )
+        );
+
+        wp_safe_redirect( $redirect_url );
+        exit;
+    }
+
+    /**
      * Override admin_options to render settings form plus the system logs section.
      */
     public function admin_options() {
-        // Clear logs if requested with nonce validation and user authorization
-        if ( isset( $_POST['clear_veezdelivery_logs'] ) && check_admin_referer( 'veezdelivery_clear_logs_action', 'veezdelivery_clear_logs_nonce' ) ) {
-            if ( ! current_user_can( 'manage_woocommerce' ) ) {
-                wp_die( esc_html__( 'No tienes permisos suficientes para realizar esta acción.', 'veezdelivery-shipping-for-woocommerce' ) );
-            }
-            delete_option( 'veezdelivery_system_logs' );
+        if ( isset( $_GET['veezdelivery_logs_cleared'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['veezdelivery_logs_cleared'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
             echo '<div class="notice notice-success is-dismissible" style="border-radius: 8px; border-left-color: #10B981;"><p>' . esc_html__( 'Logs del sistema de VeezDelivery eliminados con éxito.', 'veezdelivery-shipping-for-woocommerce' ) . '</p></div>';
         }
 
@@ -125,26 +148,28 @@ class VeezDelivery_Integration extends WC_Integration {
         parent::admin_options();
 
         // Retrieve and render rolling logs
-        $logs = get_option( 'veezdelivery_system_logs', array() );
+        $logs           = get_option( 'veezdelivery_system_logs', array() );
+        $clear_logs_url = wp_nonce_url(
+            admin_url( 'admin-post.php?action=veezdelivery_clear_logs' ),
+            'veezdelivery_clear_logs_action',
+            'veezdelivery_clear_logs_nonce'
+        );
         ?>
         <hr style="margin: 40px 0; border: 0; border-top: 1px solid #E2E8F0;" />
         
-        <div class="veezdelivery-logs-wrapper" style="font-family: 'Google Sans Flex', 'Google Sans', -apple-system, sans-serif; background: #ffffff; border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px; margin-top: 20px; box-shadow: none !important; box-sizing: border-box; width: 100%;">
+        <div class="veezdelivery-logs-wrapper" style="font-family: 'Google Sans Flex', 'Google Sans', -apple-system, sans-serif; background: #ffffff; border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px; margin-top: 20px; margin-bottom: 24px; box-shadow: none !important; box-sizing: border-box; width: 100%;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
                 <div>
-                    <h3 style="margin: 0; font-family: 'Google Sans Flex', 'Google Sans', sans-serif; font-style: normal; font-weight: 600; color: rgb(30, 41, 59); font-size: 16px; lineHeight: 19px;">
+                    <h3 style="margin: 0; font-family: 'Google Sans Flex', 'Google Sans', sans-serif; font-style: normal; font-weight: 600; color: rgb(30, 41, 59); font-size: 16px; line-height: 19px;">
                         <?php esc_html_e( 'Logs del Sistema VeezDelivery', 'veezdelivery-shipping-for-woocommerce' ); ?>
                     </h3>
-                    <p style="margin: 4px 0 0 0; font-family: 'Google Sans Flex', 'Google Sans', sans-serif; font-style: normal; font-weight: 400; color: rgb(100, 116, 139); font-size: 12px; lineHeight: 20px;">
+                    <p style="margin: 4px 0 0 0; font-family: 'Google Sans Flex', 'Google Sans', sans-serif; font-style: normal; font-weight: 400; color: rgb(100, 116, 139); font-size: 12px; line-height: 20px;">
                         <?php esc_html_e( 'Historial en tiempo real de llamadas API, sincronizaciones de estado y eventos del webhook.', 'veezdelivery-shipping-for-woocommerce' ); ?>
                     </p>
                 </div>
-                <form method="post" action="">
-                    <?php wp_nonce_field( 'veezdelivery_clear_logs_action', 'veezdelivery_clear_logs_nonce' ); ?>
-                    <button type="submit" name="clear_veezdelivery_logs" class="button" style="border-radius: 8px; border: 1px solid #E2E8F0; color: #64748B; font-weight: 500; font-size: 13px; background: #ffffff; cursor: pointer; transition: all 0.2s; padding: 6px 12px; display: inline-flex; align-items: center; justify-content: center; height: auto;">
-                        <?php esc_html_e( 'Limpiar Logs', 'veezdelivery-shipping-for-woocommerce' ); ?>
-                    </button>
-                </form>
+                <a href="<?php echo esc_url( $clear_logs_url ); ?>" class="button" style="border-radius: 8px; border: 1px solid #E2E8F0; color: #64748B; font-weight: 500; font-size: 13px; background: #ffffff; cursor: pointer; transition: all 0.2s; padding: 6px 12px; display: inline-flex; align-items: center; justify-content: center; height: auto; text-decoration: none;">
+                    <?php esc_html_e( 'Limpiar Logs', 'veezdelivery-shipping-for-woocommerce' ); ?>
+                </a>
             </div>
 
             <div class="veezdelivery-log-container" style="max-height: 400px; overflow-y: auto; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px; box-sizing: border-box;">
@@ -203,3 +228,5 @@ class VeezDelivery_Integration extends WC_Integration {
 }
 
 class_alias( 'VeezDelivery_Integration', 'WC_Integration_VeezDelivery' );
+
+add_action( 'admin_post_veezdelivery_clear_logs', array( 'VeezDelivery_Integration', 'handle_clear_logs' ) );

@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.1
+Stable tag: 2.1.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,10 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.1.2 =
+* Corrección en Ajustes de Integración: Se eliminó el `<form>` anidado del botón "Limpiar Logs" que cerraba prematuramente el formulario principal de WooCommerce (`#mainform`), corrigiendo la alineación y el guardado del botón "Guardar cambios".
+* Mejora UX: Ajuste en la etiqueta del ajuste "Reportes de Errores" y espaciado inferior del visor de logs.
+
 = 2.1.1 =
 * Observabilidad (Opt-in): Integración liviana y aislada de reportes técnicos de errores a Sentry (cero dependencias externas, desactivada por defecto en Ajustes > Integración > VeezDelivery, sin PII).
 * Estabilidad: Captura de errores de conexión API, respuestas HTTP 5xx, JSON inválido y errores fatales aislados al directorio del plugin.
@@ -142,6 +146,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.1.2 =
+Corrige el botón "Guardar cambios" y su alineación en Ajustes > Integración > VeezDelivery.
 
 = 2.1.1 =
 Agrega reportes técnicos de errores opcionales (opt-in) con Sentry para diagnóstico rápido sin dependencias externas.
