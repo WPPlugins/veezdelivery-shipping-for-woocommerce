@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.4
+Stable tag: 2.1.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -115,6 +115,10 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 4. Interfaz de seguimiento para el cliente con enlace al mapa GPS en vivo y Código PIN de Entrega.
 
 == Changelog ==
+
+= 2.1.5 =
+* Motor Bidireccional de Mapeo de Estados: Soporte en webhooks entrantes para `internal_status`, `substatus` y códigos canónicos de entrega fallida (`failure_reason_code`) persistidos en metadatos del pedido.
+* Privacidad: Eliminada la exposición del teléfono del repartidor en notas y metadatos del pedido (cumplimiento de privacidad).
 
 = 2.1.4 =
 * Observabilidad Completa (Opt-in): Soporte nativo en Sentry para Logs estructurados, Distributed Tracing (`sentry-trace`), Application Metrics (`veez.wc.api.requests` / `duration_ms`) y PHP Excimer Profiling sin dependencias externas.

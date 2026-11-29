@@ -90,11 +90,13 @@ class VeezDelivery_Webhook {
             $wc_order_id = absint( end( $parts ) );
         }
 
-        $booking_id  = isset( $params['booking_id'] ) ? sanitize_text_field( $params['booking_id'] ) : '';
-        $status      = isset( $params['status'] ) ? sanitize_text_field( $params['status'] ) : '';
-        $driver_name = isset( $params['driver_name'] ) ? sanitize_text_field( $params['driver_name'] ) : '';
-        $driver_phone = isset( $params['driver_phone'] ) ? sanitize_text_field( $params['driver_phone'] ) : '';
-        $tracking_url = isset( $params['tracking_url'] ) ? esc_url_raw( $params['tracking_url'] ) : '';
+        $booking_id          = isset( $params['booking_id'] ) ? sanitize_text_field( $params['booking_id'] ) : '';
+        $status              = isset( $params['status'] ) ? sanitize_text_field( $params['status'] ) : '';
+        $substatus           = isset( $params['substatus'] ) ? sanitize_text_field( $params['substatus'] ) : '';
+        $internal_status     = isset( $params['internal_status'] ) ? sanitize_text_field( $params['internal_status'] ) : '';
+        $failure_reason_code = isset( $params['failure_reason_code'] ) ? sanitize_text_field( $params['failure_reason_code'] ) : '';
+        $driver_name         = isset( $params['driver_name'] ) ? sanitize_text_field( $params['driver_name'] ) : '';
+        $tracking_url        = isset( $params['tracking_url'] ) ? esc_url_raw( $params['tracking_url'] ) : '';
 
         $order = null;
         if ( ! empty( $wc_order_id ) ) {
@@ -124,23 +126,33 @@ class VeezDelivery_Webhook {
         if ( ! empty( $status ) ) {
             $order->update_meta_data( '_veez_delivery_status', $status );
         }
+        if ( ! empty( $substatus ) ) {
+            $order->update_meta_data( '_veez_delivery_substatus', $substatus );
+        }
+        if ( ! empty( $internal_status ) ) {
+            $order->update_meta_data( '_veez_internal_status', $internal_status );
+        }
+        if ( ! empty( $failure_reason_code ) ) {
+            $order->update_meta_data( '_veez_failure_reason_code', $failure_reason_code );
+        }
         if ( ! empty( $driver_name ) ) {
             $order->update_meta_data( '_veez_driver_name', $driver_name );
-        }
-        if ( ! empty( $driver_phone ) ) {
-            $order->update_meta_data( '_veez_driver_phone', $driver_phone );
         }
         if ( ! empty( $tracking_url ) ) {
             $order->update_meta_data( '_veez_tracking_url', $tracking_url );
         }
         $order->save();
 
-        // Map driver info to note
+        // Map driver info to note (sin exponer teléfono del repartidor)
         /* translators: %s: uppercase delivery status string */
         $note = sprintf( __( 'VeezDelivery: Estado de entrega actualizado a [%s].', 'veezdelivery-shipping-for-woocommerce' ), strtoupper( $status ) );
+        if ( ! empty( $failure_reason_code ) ) {
+            /* translators: %s: canonical failure reason code */
+            $note .= sprintf( __( ' Motivo: %s.', 'veezdelivery-shipping-for-woocommerce' ), $failure_reason_code );
+        }
         if ( ! empty( $driver_name ) ) {
-            /* translators: 1: driver name, 2: driver phone */
-            $note .= sprintf( __( ' Chofer asignado: %1$s (%2$s).', 'veezdelivery-shipping-for-woocommerce' ), $driver_name, $driver_phone );
+            /* translators: %s: driver name */
+            $note .= sprintf( __( ' Repartidor asignado: %s.', 'veezdelivery-shipping-for-woocommerce' ), $driver_name );
         }
         if ( ! empty( $tracking_url ) ) {
             /* translators: %s: live tracking url */
