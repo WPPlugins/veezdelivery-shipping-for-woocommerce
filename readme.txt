@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.6
+Stable tag: 2.1.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.1.7 =
+* Visibilidad de Tiempo Estimado: Nueva opción **Mostrar Tiempo Estimado** por zona de envío para elegir si se muestran o no los minutos estimados (ej: `~75 min`) junto a cada tarifa en el carrito y checkout.
+
 = 2.1.6 =
 * Invalidación automática por API Key: Detecta cambios de API Key o modo (Live/Sandbox) mediante huella criptográfica (`sha256`), purga cachés y bodegas anteriores de todas las zonas de envío, sincroniza inmediatamente las bodegas de la nueva cuenta y muestra un aviso persistente hasta reconfigurar las zonas.
 * Sincronización confiable: Al expirar el caché (12h) o ejecutarse el cron se consulta primero la API (usando `wp_options` solo como respaldo ante fallos de red) y se incorpora un botón manual **Sincronizar bodegas** en Ajustes > Integración > VeezDelivery.
@@ -163,6 +166,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.1.7 =
+Agrega opción por zona de envío para mostrar u ocultar el tiempo estimado en minutos junto a la tarifa en el carrito y checkout.
 
 = 2.1.6 =
 Invalida automáticamente bodegas y cachés al cambiar de API Key o modo Live/Sandbox, agrega botón manual "Sincronizar bodegas" y limpieza completa al desinstalar el plugin.

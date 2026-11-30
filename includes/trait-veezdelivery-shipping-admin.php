@@ -100,6 +100,14 @@ trait VeezDelivery_Shipping_Admin_Trait {
                 'default'     => '0.00',
                 'desc_tip'    => true,
             ),
+            'show_estimated_time' => array(
+                'title'       => __('Mostrar Tiempo Estimado', 'veezdelivery-shipping-for-woocommerce'),
+                'type'        => 'checkbox',
+                'label'       => __('Mostrar tiempo estimado en minutos junto a la tarifa en el carrito/checkout (ej: ~75 min)', 'veezdelivery-shipping-for-woocommerce'),
+                'default'     => 'yes',
+                'description' => __('Desactiva esta opción si prefieres mostrar solo el nombre del servicio y el precio sin los minutos estimados.', 'veezdelivery-shipping-for-woocommerce'),
+                'desc_tip'    => false,
+            ),
             'auto_dispatch' => array(
                 'title'   => __('Despacho Automático', 'veezdelivery-shipping-for-woocommerce'),
                 'type'    => 'checkbox',
@@ -329,6 +337,13 @@ trait VeezDelivery_Shipping_Admin_Trait {
         $dispatch_field_key = $this->get_field_key('auto_dispatch');
         $auto_dispatch = isset($post_data[$dispatch_field_key]) ? 'yes' : $this->get_option('auto_dispatch', 'yes');
 
+        $show_eta_field_key = $this->get_field_key('show_estimated_time');
+        if (!empty($post_data)) {
+            $show_estimated_time = !empty($post_data[$show_eta_field_key]) ? 'yes' : 'no';
+        } else {
+            $show_estimated_time = $this->get_option('show_estimated_time', 'yes');
+        }
+
         // 4. Obtener y preparar datos completos de la bodega seleccionada
         $warehouse_name = '';
         $warehouse_address = '';
@@ -382,6 +397,7 @@ trait VeezDelivery_Shipping_Admin_Trait {
             $settings['allowed_cartypes'] = $allowed_cartypes;
             $settings['handling_fee'] = $handling_fee;
             $settings['auto_dispatch'] = $auto_dispatch;
+            $settings['show_estimated_time'] = $show_estimated_time;
             if ($warehouse_prep !== null) {
                 $settings['prep_time_mins'] = $warehouse_prep;
             }
@@ -403,6 +419,7 @@ trait VeezDelivery_Shipping_Admin_Trait {
             update_option('veezdelivery_instance_' . $this->instance_id . '_allowed_cartypes', $allowed_cartypes, false);
             update_option('veezdelivery_instance_' . $this->instance_id . '_handling_fee', $handling_fee, false);
             update_option('veezdelivery_instance_' . $this->instance_id . '_auto_dispatch', $auto_dispatch, false);
+            update_option('veezdelivery_instance_' . $this->instance_id . '_show_estimated_time', $show_estimated_time, false);
             if ($warehouse_prep !== null) {
                 update_option('veezdelivery_instance_' . $this->instance_id . '_prep_time_mins', $warehouse_prep, false);
             }
@@ -425,6 +442,7 @@ trait VeezDelivery_Shipping_Admin_Trait {
             $settings['allowed_cartypes'] = $allowed_cartypes;
             $settings['handling_fee'] = $handling_fee;
             $settings['auto_dispatch'] = $auto_dispatch;
+            $settings['show_estimated_time'] = $show_estimated_time;
             $settings['prep_time_mins'] = $warehouse_prep;
             $settings['cutoff_time'] = $warehouse_cutoff;
             if ($warehouse_snapshot !== null) {
@@ -443,9 +461,10 @@ trait VeezDelivery_Shipping_Admin_Trait {
         $this->warehouse_lat     = $warehouse_lat;
         $this->warehouse_lng     = $warehouse_lng;
         $this->allowed_cartypes  = $allowed_cartypes;
-        $this->handling_fee      = $handling_fee;
-        $this->auto_dispatch     = $auto_dispatch;
-        $this->prep_time_mins    = $warehouse_prep;
+        $this->handling_fee        = $handling_fee;
+        $this->auto_dispatch       = $auto_dispatch;
+        $this->show_estimated_time = $show_estimated_time;
+        $this->prep_time_mins      = $warehouse_prep;
         $this->cutoff_time       = $warehouse_cutoff;
 
         // Reevaluar si ya todas las zonas activas tienen bodega asignada para cerrar aviso de reconfiguración

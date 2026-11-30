@@ -104,6 +104,12 @@ class VeezDelivery_Shipping_Method extends WC_Shipping_Method {
     public $auto_dispatch;
 
     /**
+     * Whether to display estimated delivery minutes next to shipping rate labels.
+     * @var string
+     */
+    public $show_estimated_time;
+
+    /**
      * Allowed vehicle types for this zone.
      * @var array
      */
@@ -171,19 +177,21 @@ class VeezDelivery_Shipping_Method extends WC_Shipping_Method {
             $this->cutoff_time       = strval(get_option('veezdelivery_instance_' . $this->instance_id . '_cutoff_time', $this->get_option('cutoff_time', '')));
             $saved_ct                = get_option('veezdelivery_instance_' . $this->instance_id . '_allowed_cartypes', null);
             $this->allowed_cartypes  = is_array($saved_ct) ? $saved_ct : (array) $this->get_option('allowed_cartypes', array());
-            $this->auto_dispatch     = strval(get_option('veezdelivery_instance_' . $this->instance_id . '_auto_dispatch', $this->get_option('auto_dispatch', 'yes')));
+            $this->auto_dispatch       = strval(get_option('veezdelivery_instance_' . $this->instance_id . '_auto_dispatch', $this->get_option('auto_dispatch', 'yes')));
+            $this->show_estimated_time = strval(get_option('veezdelivery_instance_' . $this->instance_id . '_show_estimated_time', $this->get_option('show_estimated_time', 'yes')));
         } else {
-            $this->warehouse_id      = strval($this->get_option('warehouse_id', ''));
-            $this->warehouse_name    = strval($this->get_option('warehouse_name', ''));
-            $this->warehouse_address = strval($this->get_option('warehouse_address', ''));
-            $this->warehouse_lat     = floatval($this->get_option('warehouse_lat', 0));
-            $this->warehouse_lng     = floatval($this->get_option('warehouse_lng', 0));
-            $this->handling_fee      = floatval($this->get_option('handling_fee', 0));
-            $saved_prep              = $this->get_option('prep_time_mins', null);
-            $this->prep_time_mins    = ($saved_prep !== null && $saved_prep !== '') ? intval($saved_prep) : null;
-            $this->cutoff_time       = strval($this->get_option('cutoff_time', ''));
-            $this->allowed_cartypes  = (array) $this->get_option('allowed_cartypes', array());
-            $this->auto_dispatch     = strval($this->get_option('auto_dispatch', 'yes'));
+            $this->warehouse_id        = strval($this->get_option('warehouse_id', ''));
+            $this->warehouse_name      = strval($this->get_option('warehouse_name', ''));
+            $this->warehouse_address   = strval($this->get_option('warehouse_address', ''));
+            $this->warehouse_lat       = floatval($this->get_option('warehouse_lat', 0));
+            $this->warehouse_lng       = floatval($this->get_option('warehouse_lng', 0));
+            $this->handling_fee        = floatval($this->get_option('handling_fee', 0));
+            $saved_prep                = $this->get_option('prep_time_mins', null);
+            $this->prep_time_mins      = ($saved_prep !== null && $saved_prep !== '') ? intval($saved_prep) : null;
+            $this->cutoff_time         = strval($this->get_option('cutoff_time', ''));
+            $this->allowed_cartypes    = (array) $this->get_option('allowed_cartypes', array());
+            $this->auto_dispatch       = strval($this->get_option('auto_dispatch', 'yes'));
+            $this->show_estimated_time = strval($this->get_option('show_estimated_time', 'yes'));
         }
 
         add_action('woocommerce_update_options_shipping_' . $this->id, array($this, 'process_admin_options'));

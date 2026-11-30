@@ -188,6 +188,10 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             ? array_map('strtolower', array_map('strval', $allowed_cartypes))
             : array();
 
+        $show_estimated_time = $this->instance_id
+            ? strval(get_option('veezdelivery_instance_' . $this->instance_id . '_show_estimated_time', $this->get_option('show_estimated_time', 'yes')))
+            : strval($this->get_option('show_estimated_time', 'yes'));
+
         foreach ($response['rates'] as $rate) {
             // Omitir vehículos que no sean aptos para esta entrega (ej: Moto/Bici que exceden distancia)
             if (isset($rate['eligible']) && !$rate['eligible']) {
@@ -203,7 +207,9 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             }
 
             $rate_cost = floatval($rate['cost']) + $this->handling_fee;
-            $duration_text = !empty($rate['estimated_minutes']) ? ' (~' . $rate['estimated_minutes'] . ' min)' : '';
+            $duration_text = ('yes' === $show_estimated_time && !empty($rate['estimated_minutes']))
+                ? ' (~' . $rate['estimated_minutes'] . ' min)'
+                : '';
             $rate_label = $this->title . $test_badge . ' - ' . $rate['name'] . $duration_text;
 
             $this->add_rate(array(
