@@ -157,21 +157,24 @@ class VeezDelivery_Cron {
     }
 
     /**
-     * Pre-cargar y calentar asíncronamente en segundo plano el caché de bodegas (transient)
-     * para evitar cualquier latencia o pérdida de opción al abrir el panel de administración.
+     * Pre-cargar y calentar asíncronamente en segundo plano el caché de bodegas (transient + wp_options)
+     * asegurando correspondencia con la API Key activa.
      */
     public function refresh_warehouses_cache() {
         if ( class_exists( 'VeezDelivery_API' ) ) {
             $api_client = new VeezDelivery_API();
             $api_client->log( 'Background cron: Iniciando refresco automático de caché de bodegas...', 'info' );
 
-            $response = $api_client->request( 'woocommerce/warehouses', 'GET' );
+            VeezDelivery_API::ensure_account_context_fresh();
+            $sync = VeezDelivery_API::sync_warehouses_and_cartypes( true );
 
-            if ( ! is_wp_error( $response ) && ! empty( $response['success'] ) && ! empty( $response['warehouses'] ) ) {
-                set_transient( 'veezdelivery_warehouses_cache', $response['warehouses'], 12 * HOUR_IN_SECONDS );
-                $api_client->log( 'Background cron: El caché de bodegas de VeezDelivery se actualizó exitosamente.', 'info' );
+            if ( ! empty( $sync['success'] ) ) {
+                $api_client->log(
+                    sprintf( 'Background cron: El caché de bodegas de VeezDelivery se actualizó exitosamente (%d bodegas).', intval( $sync['count'] ) ),
+                    'info'
+                );
             } else {
-                $error_msg = is_wp_error( $response ) ? $response->get_error_message() : ( $response['error'] ?? 'Respuesta inválida' );
+                $error_msg = ! empty( $sync['error'] ) ? $sync['error'] : 'Respuesta inválida';
                 $api_client->log( 'Background cron: Fallo en el refresco automático de bodegas. Motivo: ' . $error_msg, 'warning' );
             }
         }

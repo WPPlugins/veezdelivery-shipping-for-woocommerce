@@ -411,6 +411,8 @@ trait VeezDelivery_Shipping_Admin_Trait {
             }
             if ($warehouse_snapshot !== null) {
                 update_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_snapshot', $warehouse_snapshot, false);
+            } else {
+                delete_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_snapshot');
             }
         } else {
             $option_key = $this->get_option_key();
@@ -427,6 +429,8 @@ trait VeezDelivery_Shipping_Admin_Trait {
             $settings['cutoff_time'] = $warehouse_cutoff;
             if ($warehouse_snapshot !== null) {
                 $settings['warehouse_snapshot'] = $warehouse_snapshot;
+            } else {
+                unset($settings['warehouse_snapshot']);
             }
             update_option($option_key, $settings, 'yes');
             $this->settings = $settings;
@@ -443,6 +447,11 @@ trait VeezDelivery_Shipping_Admin_Trait {
         $this->auto_dispatch     = $auto_dispatch;
         $this->prep_time_mins    = $warehouse_prep;
         $this->cutoff_time       = $warehouse_cutoff;
+
+        // Reevaluar si ya todas las zonas activas tienen bodega asignada para cerrar aviso de reconfiguración
+        if (class_exists('VeezDelivery_API')) {
+            VeezDelivery_API::refresh_reconfig_notice_flag();
+        }
 
         // Limpiar transients para asegurar datos frescos
         delete_transient('veezdelivery_warehouses_cache');

@@ -311,4 +311,440 @@ class VeezDelivery_API {
     public function get_cartypes() {
         return $this->request( 'woocommerce/cartypes', 'GET' );
     }
+
+    /**
+     * Retrieve the currently active API credentials and deterministic fingerprint.
+     *
+     * @return array{is_test_mode: bool, api_key: string, fingerprint: string}
+     */
+    public static function get_active_credentials() {
+        $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
+        if ( ! is_array( $integration_settings ) ) {
+            $integration_settings = array();
+        }
+
+        $is_test_mode = isset( $integration_settings['test_mode'] ) && 'yes' === $integration_settings['test_mode'];
+
+        if ( $is_test_mode ) {
+            $api_key = isset( $integration_settings['test_api_key'] ) ? trim( (string) $integration_settings['test_api_key'] ) : '';
+        } else {
+            $api_key = isset( $integration_settings['api_key'] ) ? trim( (string) $integration_settings['api_key'] ) : '';
+        }
+
+        // Legacy fallback to shipping method settings if not present in integration settings.
+        if ( empty( $api_key ) ) {
+            $shipping_settings = get_option( 'woocommerce_veezdelivery_shipping_settings', array() );
+            if ( is_array( $shipping_settings ) ) {
+                if ( $is_test_mode ) {
+                    $api_key = isset( $shipping_settings['test_api_key'] ) ? trim( (string) $shipping_settings['test_api_key'] ) : '';
+                } else {
+                    $api_key = isset( $shipping_settings['api_key'] ) ? trim( (string) $shipping_settings['api_key'] ) : '';
+                }
+            }
+        }
+
+        $fingerprint = empty( $api_key )
+            ? ''
+            : hash( 'sha256', ( $is_test_mode ? 'test:' : 'live:' ) . $api_key );
+
+        return array(
+            'is_test_mode' => $is_test_mode,
+            'api_key'      => $api_key,
+            'fingerprint'  => $fingerprint,
+        );
+    }
+
+    /**
+     * Ensure cached warehouses, cartypes, and shipping zone assignments belong to the active API Key.
+     *
+     * Handles both:
+     * - Switching API keys or Live/Sandbox mode (full purge of caches + zone warehouses).
+     * - Upgrading from older versions without a stored fingerprint (reconciles against API and
+     *   only clears zone warehouses that no longer exist on the active account).
+     *
+     * @return bool True if account context changed and caches were invalidated, false otherwise.
+     */
+    public static function ensure_account_context_fresh() {
+        static $checked_this_request = false;
+        if ( $checked_this_request ) {
+            return false;
+        }
+        $checked_this_request = true;
+
+        $creds      = self::get_active_credentials();
+        $current_fp = $creds['fingerprint'];
+        $stored_fp  = get_option( 'veezdelivery_api_key_fingerprint', false );
+
+        if ( false !== $stored_fp && (string) $stored_fp === $current_fp ) {
+            return false;
+        }
+
+        // First-time upgrade from a version without fingerprint tracking:
+        // Do not blindly wipe valid zones; reconcile against live API instead.
+        if ( false === $stored_fp ) {
+            if ( empty( $current_fp ) ) {
+                self::purge_account_caches_and_zones( true );
+                update_option( 'veezdelivery_api_key_fingerprint', '', false );
+                return true;
+            }
+
+            delete_transient( 'veezdelivery_warehouses_cache' );
+            delete_transient( 'veezdelivery_cartypes_cache' );
+            $sync = self::sync_warehouses_and_cartypes( true );
+
+            if ( ! empty( $sync['success'] ) ) {
+                $valid_ids = array();
+                foreach ( $sync['warehouses'] as $wh ) {
+                    if ( is_array( $wh ) && isset( $wh['id'] ) ) {
+                        $valid_ids[] = strval( $wh['id'] );
+                    }
+                }
+                self::prune_invalid_zone_warehouses( $valid_ids );
+                update_option( 'veezdelivery_api_key_fingerprint', $current_fp, false );
+                return true;
+            }
+
+            // If API was temporarily unreachable during upgrade, still record fingerprint on next successful sync.
+            return false;
+        }
+
+        // Fingerprint explicitly changed (new API key, cleared key, or switched Live <-> Sandbox).
+        self::purge_account_caches_and_zones( true );
+        update_option( 'veezdelivery_api_key_fingerprint', $current_fp, false );
+
+        if ( ! empty( $current_fp ) ) {
+            self::sync_warehouses_and_cartypes( true );
+        }
+
+        return true;
+    }
+
+    /**
+     * Purge global warehouse/cartype caches and optionally reset warehouse selections across all shipping zones.
+     *
+     * @param bool $reset_zone_warehouses Whether to clear warehouse assignments in WooCommerce shipping zones.
+     * @return int Number of shipping zone instances whose warehouse assignment was cleared.
+     */
+    public static function purge_account_caches_and_zones( $reset_zone_warehouses = true ) {
+        global $wpdb;
+
+        delete_option( 'veezdelivery_warehouses_list' );
+        delete_transient( 'veezdelivery_warehouses_cache' );
+        delete_option( 'veezdelivery_cartypes_list' );
+        delete_transient( 'veezdelivery_cartypes_cache' );
+        delete_option( 'veezdelivery_connection_status' );
+
+        if ( isset( $wpdb ) && is_object( $wpdb ) ) {
+            // Delete all cached selected warehouse snapshots.
+            $like_selected = $wpdb->esc_like( 'veezdelivery_selected_warehouse_' ) . '%';
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of dynamic plugin option keys on API key change.
+            $wpdb->query(
+                $wpdb->prepare(
+                    "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+                    $like_selected
+                )
+            );
+        }
+
+        $cleared_instances = 0;
+
+        if ( $reset_zone_warehouses ) {
+            $cleared_instances = self::clear_all_zone_warehouses();
+        }
+
+        return $cleared_instances;
+    }
+
+    /**
+     * Clear warehouse assignments and snapshots across all VeezDelivery shipping zone instances
+     * while preserving handling_fee, auto_dispatch, and allowed_cartypes.
+     *
+     * @return int Number of zone instances affected or existing that require reconfiguration.
+     */
+    public static function clear_all_zone_warehouses() {
+        global $wpdb;
+
+        $warehouse_fields = array(
+            'warehouse_id',
+            'warehouse_name',
+            'warehouse_address',
+            'warehouse_lat',
+            'warehouse_lng',
+            'prep_time_mins',
+            'cutoff_time',
+            'warehouse_snapshot',
+        );
+
+        $affected_count = 0;
+
+        if ( isset( $wpdb ) && is_object( $wpdb ) ) {
+            // 1. Delete per-instance standalone warehouse options.
+            $instance_suffixes = array(
+                '_warehouse_id',
+                '_warehouse_name',
+                '_warehouse_address',
+                '_warehouse_lat',
+                '_warehouse_lng',
+                '_prep_time_mins',
+                '_cutoff_time',
+                '_warehouse_snapshot',
+            );
+
+            foreach ( $instance_suffixes as $suffix ) {
+                $pattern = $wpdb->esc_like( 'veezdelivery_instance_' ) . '%' . $wpdb->esc_like( $suffix );
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of per-instance warehouse options on API key change.
+                $wpdb->query(
+                    $wpdb->prepare(
+                        "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+                        $pattern
+                    )
+                );
+            }
+
+            // 2. Clear warehouse keys inside woocommerce_veezdelivery_shipping_*_settings.
+            $like_wc_inst = $wpdb->esc_like( 'woocommerce_veezdelivery_shipping_' ) . '%' . $wpdb->esc_like( '_settings' );
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Lookup of WooCommerce shipping instance settings options.
+            $option_names = $wpdb->get_col(
+                $wpdb->prepare(
+                    "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
+                    $like_wc_inst
+                )
+            );
+
+            if ( is_array( $option_names ) ) {
+                foreach ( $option_names as $opt_name ) {
+                    $settings = get_option( $opt_name, array() );
+                    if ( ! is_array( $settings ) ) {
+                        continue;
+                    }
+                    $had_warehouse = ! empty( $settings['warehouse_id'] );
+                    foreach ( $warehouse_fields as $field ) {
+                        if ( 'warehouse_id' === $field || 'warehouse_name' === $field || 'warehouse_address' === $field || 'cutoff_time' === $field ) {
+                            $settings[ $field ] = '';
+                        } elseif ( 'warehouse_lat' === $field || 'warehouse_lng' === $field ) {
+                            $settings[ $field ] = 0;
+                        } else {
+                            unset( $settings[ $field ] );
+                        }
+                    }
+                    update_option( $opt_name, $settings );
+                    if ( $had_warehouse ) {
+                        $affected_count++;
+                    }
+                }
+            }
+
+            // 3. Check active shipping zone methods for veezdelivery_shipping.
+            $zone_methods_table = $wpdb->prefix . 'woocommerce_shipping_zone_methods';
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Check existing WooCommerce shipping zone methods.
+            $active_instances = (int) $wpdb->get_var(
+                $wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$zone_methods_table} WHERE method_id = %s AND is_enabled = 1",
+                    'veezdelivery_shipping'
+                )
+            );
+
+            if ( $active_instances > 0 || $affected_count > 0 ) {
+                update_option( 'veezdelivery_needs_warehouse_reconfig', 'yes', false );
+                $affected_count = max( $affected_count, $active_instances );
+            } else {
+                delete_option( 'veezdelivery_needs_warehouse_reconfig' );
+            }
+        }
+
+        // 4. Also clear warehouse keys from global fallback shipping settings.
+        $global_settings = get_option( 'woocommerce_veezdelivery_shipping_settings', array() );
+        if ( is_array( $global_settings ) && ! empty( $global_settings ) ) {
+            foreach ( $warehouse_fields as $field ) {
+                unset( $global_settings[ $field ] );
+            }
+            update_option( 'woocommerce_veezdelivery_shipping_settings', $global_settings );
+        }
+
+        return $affected_count;
+    }
+
+    /**
+     * Prune only zone warehouse assignments whose warehouse_id is not in the given valid IDs list.
+     * Used when upgrading from plugin versions prior to fingerprint tracking.
+     *
+     * @param array $valid_warehouse_ids List of valid warehouse ID strings for the active account.
+     * @return void
+     */
+    public static function prune_invalid_zone_warehouses( $valid_warehouse_ids ) {
+        global $wpdb;
+
+        if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
+            return;
+        }
+
+        $valid_map = array_flip( array_map( 'strval', (array) $valid_warehouse_ids ) );
+
+        $like_id = $wpdb->esc_like( 'veezdelivery_instance_' ) . '%' . $wpdb->esc_like( '_warehouse_id' );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time upgrade reconciliation of zone warehouses.
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s",
+                $like_id
+            ),
+            ARRAY_A
+        );
+
+        $invalid_found = false;
+        if ( is_array( $rows ) ) {
+            foreach ( $rows as $row ) {
+                $wh_id = trim( (string) $row['option_value'] );
+                if ( '' !== $wh_id && ! isset( $valid_map[ $wh_id ] ) ) {
+                    if ( preg_match( '/^veezdelivery_instance_(\d+)_warehouse_id$/', $row['option_name'], $m ) ) {
+                        $instance_id = absint( $m[1] );
+                        self::clear_single_zone_warehouse( $instance_id );
+                        $invalid_found = true;
+                    }
+                }
+            }
+        }
+
+        if ( $invalid_found ) {
+            update_option( 'veezdelivery_needs_warehouse_reconfig', 'yes', false );
+        }
+    }
+
+    /**
+     * Clear warehouse fields for a single shipping zone instance.
+     *
+     * @param int $instance_id WooCommerce shipping zone instance ID.
+     * @return void
+     */
+    public static function clear_single_zone_warehouse( $instance_id ) {
+        $instance_id = absint( $instance_id );
+        if ( ! $instance_id ) {
+            return;
+        }
+
+        $suffixes = array(
+            '_warehouse_id',
+            '_warehouse_name',
+            '_warehouse_address',
+            '_warehouse_lat',
+            '_warehouse_lng',
+            '_prep_time_mins',
+            '_cutoff_time',
+            '_warehouse_snapshot',
+        );
+        foreach ( $suffixes as $suffix ) {
+            delete_option( 'veezdelivery_instance_' . $instance_id . $suffix );
+        }
+
+        $opt_key  = 'woocommerce_veezdelivery_shipping_' . $instance_id . '_settings';
+        $settings = get_option( $opt_key, array() );
+        if ( is_array( $settings ) && ! empty( $settings ) ) {
+            $settings['warehouse_id']      = '';
+            $settings['warehouse_name']    = '';
+            $settings['warehouse_address'] = '';
+            $settings['warehouse_lat']     = 0;
+            $settings['warehouse_lng']     = 0;
+            $settings['cutoff_time']       = '';
+            unset( $settings['prep_time_mins'], $settings['warehouse_snapshot'] );
+            update_option( $opt_key, $settings );
+        }
+    }
+
+    /**
+     * Force-sync warehouses and cartypes from the VeezDelivery API for the active account.
+     *
+     * @param bool $force Clear transients before syncing.
+     * @return array{success: bool, warehouses: array, count: int, error: string}
+     */
+    public static function sync_warehouses_and_cartypes( $force = true ) {
+        if ( $force ) {
+            delete_transient( 'veezdelivery_warehouses_cache' );
+            delete_transient( 'veezdelivery_cartypes_cache' );
+        }
+
+        $api_client = new self();
+        $result     = array(
+            'success'    => false,
+            'warehouses' => array(),
+            'count'      => 0,
+            'error'      => '',
+        );
+
+        $wh_response = $api_client->get_warehouses();
+        if ( is_wp_error( $wh_response ) ) {
+            $result['error'] = $wh_response->get_error_message();
+        } elseif ( ! empty( $wh_response['success'] ) ) {
+            $warehouses = isset( $wh_response['warehouses'] ) && is_array( $wh_response['warehouses'] )
+                ? $wh_response['warehouses']
+                : array();
+
+            update_option( 'veezdelivery_warehouses_list', $warehouses, false );
+            set_transient( 'veezdelivery_warehouses_cache', $warehouses, 12 * HOUR_IN_SECONDS );
+
+            $creds = self::get_active_credentials();
+            update_option( 'veezdelivery_api_key_fingerprint', $creds['fingerprint'], false );
+
+            $result['success']    = true;
+            $result['warehouses'] = $warehouses;
+            $result['count']      = count( $warehouses );
+        } else {
+            $result['error'] = isset( $wh_response['error'] ) ? (string) $wh_response['error'] : __( 'No se pudieron sincronizar las bodegas.', 'veezdelivery-shipping-for-woocommerce' );
+        }
+
+        // Refresh vehicle types in the same pass.
+        $ct_response = $api_client->get_cartypes();
+        if ( ! is_wp_error( $ct_response ) && ! empty( $ct_response['success'] ) ) {
+            $cartypes = isset( $ct_response['cartypes'] ) && is_array( $ct_response['cartypes'] )
+                ? $ct_response['cartypes']
+                : array();
+            update_option( 'veezdelivery_cartypes_list', $cartypes, false );
+            set_transient( 'veezdelivery_cartypes_cache', $cartypes, 12 * HOUR_IN_SECONDS );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Dismiss the persistent warehouse reconfiguration notice once all enabled
+     * VeezDelivery shipping zone instances have a warehouse selected.
+     *
+     * @return void
+     */
+    public static function refresh_reconfig_notice_flag() {
+        if ( 'yes' !== get_option( 'veezdelivery_needs_warehouse_reconfig', 'no' ) ) {
+            return;
+        }
+
+        global $wpdb;
+        if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) {
+            return;
+        }
+
+        $zone_methods_table = $wpdb->prefix . 'woocommerce_shipping_zone_methods';
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Verify remaining unconfigured VeezDelivery zone instances.
+        $instance_ids = $wpdb->get_col(
+            $wpdb->prepare(
+                "SELECT instance_id FROM {$zone_methods_table} WHERE method_id = %s AND is_enabled = 1",
+                'veezdelivery_shipping'
+            )
+        );
+
+        if ( empty( $instance_ids ) ) {
+            delete_option( 'veezdelivery_needs_warehouse_reconfig' );
+            return;
+        }
+
+        foreach ( $instance_ids as $inst_id ) {
+            $inst_id = absint( $inst_id );
+            $wh_id   = trim( (string) get_option( 'veezdelivery_instance_' . $inst_id . '_warehouse_id', '' ) );
+            if ( '' === $wh_id ) {
+                $inst_settings = get_option( 'woocommerce_veezdelivery_shipping_' . $inst_id . '_settings', array() );
+                $wh_id         = ( is_array( $inst_settings ) && ! empty( $inst_settings['warehouse_id'] ) ) ? trim( (string) $inst_settings['warehouse_id'] ) : '';
+            }
+            if ( '' === $wh_id ) {
+                return; // Still at least one enabled zone without a warehouse.
+            }
+        }
+
+        delete_option( 'veezdelivery_needs_warehouse_reconfig' );
+    }
 }

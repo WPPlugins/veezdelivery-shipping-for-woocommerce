@@ -45,24 +45,34 @@ trait VeezDelivery_Shipping_Warehouse_Trait {
             '' => __('— Selecciona una Bodega de Despacho —', 'veezdelivery-shipping-for-woocommerce'),
         );
 
-        // 1. Recuperar listado de bodegas guardado en la base de datos de WordPress o caché
-        $db_warehouses = get_option('veezdelivery_warehouses_list', array());
+        // 0. Validar que el caché local corresponda a la API Key y modo activos
+        if (class_exists('VeezDelivery_API')) {
+            VeezDelivery_API::ensure_account_context_fresh();
+        }
+
+        // 1. Recuperar listado de bodegas desde el transient; si expiró, consultar la API primero
         $cached_warehouses = get_transient('veezdelivery_warehouses_cache');
-        
-        $warehouses = !empty($cached_warehouses) && is_array($cached_warehouses) 
-            ? $cached_warehouses 
-            : (!empty($db_warehouses) && is_array($db_warehouses) ? $db_warehouses : false);
+        $warehouses        = false;
 
-        if (empty($warehouses) && class_exists('VeezDelivery_API')) {
+        if (false !== $cached_warehouses && is_array($cached_warehouses)) {
+            $warehouses = $cached_warehouses;
+        } elseif (class_exists('VeezDelivery_API')) {
             $api_client = new VeezDelivery_API();
-            $response = $api_client->get_warehouses();
+            $response   = $api_client->get_warehouses();
 
-            if (!is_wp_error($response) && !empty($response['success']) && !empty($response['warehouses'])) {
-                $warehouses = $response['warehouses'];
+            if (!is_wp_error($response) && !empty($response['success'])) {
+                $warehouses = isset($response['warehouses']) && is_array($response['warehouses'])
+                    ? $response['warehouses']
+                    : array();
                 update_option('veezdelivery_warehouses_list', $warehouses, false);
                 set_transient('veezdelivery_warehouses_cache', $warehouses, 12 * HOUR_IN_SECONDS);
             } else {
                 $this->warehouse_error = is_wp_error($response) ? $response->get_error_message() : ($response['error'] ?? 'No se pudieron sincronizar las bodegas');
+                // Solo usar respaldo local en wp_options si falló la consulta a la API
+                $db_warehouses = get_option('veezdelivery_warehouses_list', array());
+                if (is_array($db_warehouses) && !empty($db_warehouses)) {
+                    $warehouses = $db_warehouses;
+                }
             }
         }
 
@@ -88,32 +98,28 @@ trait VeezDelivery_Shipping_Warehouse_Trait {
             $options[''] = __('⚠️ No hay bodegas registradas. Agrega una bodega en el panel de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce');
         }
 
-        // 2. RECUPERACIÓN OBLIGATORIA DESDE BASE DE DATOS DE WORDPRESS:
-        // Si hay una bodega previamente guardada para esta instancia en la base de datos de WordPress,
-        // aseguramos que SIEMPRE exista en $options con su clave exacta para que el select nunca cambie solo.
-        $saved_warehouse_id = '';
-        $saved_warehouse_name = '';
-        $saved_warehouse_address = '';
-
-        if ($this->instance_id) {
-            $saved_warehouse_id = strval(get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_id', ''));
-            $saved_warehouse_name = get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_name', '');
+        // 2. RECUPERACIÓN DE RESGUARDO SOLO SI FALLÓ LA API:
+        // Si la API no respondió (error de red/servidor), conservamos la bodega guardada en el select
+        // para que no se pierda temporalmente. Si la API respondió correctamente, solo mostramos bodegas reales de la cuenta activa.
+        if (!empty($this->warehouse_error) && $this->instance_id) {
+            $saved_warehouse_id      = strval(get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_id', ''));
+            $saved_warehouse_name    = get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_name', '');
             $saved_warehouse_address = get_option('veezdelivery_instance_' . $this->instance_id . '_warehouse_address', '');
 
             if (empty($saved_warehouse_id)) {
                 $instance_settings = get_option($this->get_instance_option_key(), array());
                 if (!empty($instance_settings['warehouse_id'])) {
-                    $saved_warehouse_id = strval($instance_settings['warehouse_id']);
-                    $saved_warehouse_name = !empty($instance_settings['warehouse_name']) ? $instance_settings['warehouse_name'] : '';
+                    $saved_warehouse_id      = strval($instance_settings['warehouse_id']);
+                    $saved_warehouse_name    = !empty($instance_settings['warehouse_name']) ? $instance_settings['warehouse_name'] : '';
                     $saved_warehouse_address = !empty($instance_settings['warehouse_address']) ? $instance_settings['warehouse_address'] : '';
                 }
             }
-        }
 
-        if (!empty($saved_warehouse_id) && !isset($options[$saved_warehouse_id])) {
-            $label = (!empty($saved_warehouse_name) ? $saved_warehouse_name : 'Bodega ' . $saved_warehouse_id) 
-                   . (!empty($saved_warehouse_address) ? ' (' . $saved_warehouse_address . ')' : '');
-            $options[$saved_warehouse_id] = $label;
+            if (!empty($saved_warehouse_id) && !isset($options[$saved_warehouse_id])) {
+                $label = (!empty($saved_warehouse_name) ? $saved_warehouse_name : 'Bodega ' . $saved_warehouse_id)
+                       . (!empty($saved_warehouse_address) ? ' (' . $saved_warehouse_address . ')' : '');
+                $options[$saved_warehouse_id] = $label;
+            }
         }
 
         return $options;
@@ -127,22 +133,31 @@ trait VeezDelivery_Shipping_Warehouse_Trait {
     public function get_cartype_options() {
         $options = array();
 
-        // 1. Recuperar listado de vehículos guardado en base de datos de WordPress o transient
-        $db_cartypes = get_option('veezdelivery_cartypes_list', array());
+        if (class_exists('VeezDelivery_API')) {
+            VeezDelivery_API::ensure_account_context_fresh();
+        }
+
+        // 1. Recuperar listado de vehículos desde transient; si expiró, consultar API primero
         $cached_cartypes = get_transient('veezdelivery_cartypes_cache');
+        $cartypes        = false;
 
-        $cartypes = !empty($cached_cartypes) && is_array($cached_cartypes)
-            ? $cached_cartypes
-            : (!empty($db_cartypes) && is_array($db_cartypes) ? $db_cartypes : false);
-
-        if (empty($cartypes) && class_exists('VeezDelivery_API')) {
+        if (false !== $cached_cartypes && is_array($cached_cartypes)) {
+            $cartypes = $cached_cartypes;
+        } elseif (class_exists('VeezDelivery_API')) {
             $api_client = new VeezDelivery_API();
-            $response = $api_client->get_cartypes();
+            $response   = $api_client->get_cartypes();
 
-            if (!is_wp_error($response) && !empty($response['success']) && !empty($response['cartypes'])) {
-                $cartypes = $response['cartypes'];
+            if (!is_wp_error($response) && !empty($response['success'])) {
+                $cartypes = isset($response['cartypes']) && is_array($response['cartypes'])
+                    ? $response['cartypes']
+                    : array();
                 update_option('veezdelivery_cartypes_list', $cartypes, false);
                 set_transient('veezdelivery_cartypes_cache', $cartypes, 12 * HOUR_IN_SECONDS);
+            } else {
+                $db_cartypes = get_option('veezdelivery_cartypes_list', array());
+                if (is_array($db_cartypes) && !empty($db_cartypes)) {
+                    $cartypes = $db_cartypes;
+                }
             }
         }
 
@@ -168,6 +183,10 @@ trait VeezDelivery_Shipping_Warehouse_Trait {
     public function get_warehouse_data($warehouse_id) {
         if (empty($warehouse_id)) {
             return null;
+        }
+
+        if (class_exists('VeezDelivery_API')) {
+            VeezDelivery_API::ensure_account_context_fresh();
         }
 
         // 1. Recuperar inmediatamente desde el snapshot preguardado en la base de datos de WordPress

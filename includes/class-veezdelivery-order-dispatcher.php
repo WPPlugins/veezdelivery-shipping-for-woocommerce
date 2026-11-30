@@ -177,6 +177,9 @@ class VeezDelivery_Order_Dispatcher {
         $origin_address = implode( ', ', $address_parts );
 
         // Recuperar la dirección física exacta y coordenadas de la bodega directamente desde la base de datos de WordPress
+        if ( class_exists( 'VeezDelivery_API' ) ) {
+            VeezDelivery_API::ensure_account_context_fresh();
+        }
         $pickup_lat    = 0;
         $pickup_lng    = 0;
         $db_wh_address = '';
@@ -282,7 +285,7 @@ class VeezDelivery_Order_Dispatcher {
                 $test_tag     = $is_test_resp ? '🧪 [MODO PRUEBAS] ' : '📦 ';
 
                 $pin_code     = $response['pin'] ?? $response['delivery_pin'] ?? $response['otp'] ?? '';
-                $tracking_link = $response['tracking_url'] ?? ( 'https://veez.cl/track/' . $response['booking_id'] );
+                $tracking_link = $response['tracking_url'] ?? ( 'https://rastreo.veez.cl/track/' . $response['booking_id'] );
 
                 $order->update_meta_data( '_veez_dispatched', 'yes' );
                 $order->update_meta_data( '_veez_booking_id', $response['booking_id'] );

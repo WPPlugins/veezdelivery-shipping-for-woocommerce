@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.5
+Stable tag: 2.1.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,11 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.1.6 =
+* Invalidación automática por API Key: Detecta cambios de API Key o modo (Live/Sandbox) mediante huella criptográfica (`sha256`), purga cachés y bodegas anteriores de todas las zonas de envío, sincroniza inmediatamente las bodegas de la nueva cuenta y muestra un aviso persistente hasta reconfigurar las zonas.
+* Sincronización confiable: Al expirar el caché (12h) o ejecutarse el cron se consulta primero la API (usando `wp_options` solo como respaldo ante fallos de red) y se incorpora un botón manual **Sincronizar bodegas** en Ajustes > Integración > VeezDelivery.
+* Limpieza al desinstalar: Nuevo `uninstall.php` que elimina credenciales, cachés, snapshots y opciones de zona de VeezDelivery al desinstalar el plugin, conservando el historial de metadatos de pedidos.
+
 = 2.1.5 =
 * Motor Bidireccional de Mapeo de Estados: Soporte en webhooks entrantes para `internal_status`, `substatus` y códigos canónicos de entrega fallida (`failure_reason_code`) persistidos en metadatos del pedido.
 * Privacidad: Eliminada la exposición del teléfono del repartidor en notas y metadatos del pedido (cumplimiento de privacidad).
@@ -158,6 +163,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.1.6 =
+Invalida automáticamente bodegas y cachés al cambiar de API Key o modo Live/Sandbox, agrega botón manual "Sincronizar bodegas" y limpieza completa al desinstalar el plugin.
 
 = 2.1.2 =
 Corrige el botón "Guardar cambios" y su alineación en Ajustes > Integración > VeezDelivery.

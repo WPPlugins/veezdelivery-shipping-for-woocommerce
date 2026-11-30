@@ -28,11 +28,16 @@ class VeezDelivery_Integration extends WC_Integration {
     }
 
     /**
-     * Save settings and perform an instant hosting connection handshake with VeezDelivery.
+     * Save settings, invalidate stale caches/zones if API credentials changed,
+     * perform hosting connection handshake, and immediately sync warehouses.
      *
      * @return bool
      */
     public function process_admin_options() {
+        $previous_fp = class_exists( 'VeezDelivery_API' )
+            ? VeezDelivery_API::get_active_credentials()['fingerprint']
+            : '';
+
         $saved = parent::process_admin_options();
 
         $is_test_mode = 'yes' === $this->get_option( 'test_mode', 'no' );
@@ -40,7 +45,26 @@ class VeezDelivery_Integration extends WC_Integration {
             ? trim( (string) $this->get_option( 'test_api_key', '' ) )
             : trim( (string) $this->get_option( 'api_key', '' ) );
 
+        $new_fp    = empty( $active_key ) ? '' : hash( 'sha256', ( $is_test_mode ? 'test:' : 'live:' ) . $active_key );
+        $stored_fp = get_option( 'veezdelivery_api_key_fingerprint', false );
+
+        $credentials_changed = ( $previous_fp !== $new_fp ) || ( false !== $stored_fp && (string) $stored_fp !== $new_fp );
+
+        if ( $credentials_changed && class_exists( 'VeezDelivery_API' ) ) {
+            $cleared_zones = VeezDelivery_API::purge_account_caches_and_zones( true );
+            update_option( 'veezdelivery_api_key_fingerprint', $new_fp, false );
+
+            if ( $cleared_zones > 0 ) {
+                WC_Admin_Settings::add_message(
+                    __( 'VeezDelivery: Se detectó un cambio de API Key o modo. Se limpiaron las bodegas anteriores de tus zonas de envío para evitar conflictos; selecciona una bodega de la nueva cuenta en WooCommerce → Ajustes → Envío.', 'veezdelivery-shipping-for-woocommerce' )
+                );
+            }
+        }
+
         if ( empty( $active_key ) || ! class_exists( 'VeezDelivery_API' ) ) {
+            if ( class_exists( 'VeezDelivery_API' ) ) {
+                update_option( 'veezdelivery_api_key_fingerprint', '', false );
+            }
             return $saved;
         }
 
@@ -87,6 +111,37 @@ class VeezDelivery_Integration extends WC_Integration {
                     /* translators: %s: connected website host */
                     __( 'VeezDelivery: Conexión activada inmediatamente para el sitio %s.', 'veezdelivery-shipping-for-woocommerce' ),
                     $host
+                )
+            );
+        }
+
+        // Immediately sync warehouses and vehicle types for the active API Key.
+        $sync = VeezDelivery_API::sync_warehouses_and_cartypes( true );
+        if ( ! empty( $sync['success'] ) ) {
+            if ( false === $stored_fp && ! $credentials_changed ) {
+                $valid_ids = array();
+                foreach ( $sync['warehouses'] as $wh ) {
+                    if ( is_array( $wh ) && isset( $wh['id'] ) ) {
+                        $valid_ids[] = strval( $wh['id'] );
+                    }
+                }
+                VeezDelivery_API::prune_invalid_zone_warehouses( $valid_ids );
+            }
+            if ( $credentials_changed ) {
+                WC_Admin_Settings::add_message(
+                    sprintf(
+                        /* translators: %d: number of synced warehouses */
+                        __( 'VeezDelivery: Bodegas sincronizadas con la nueva cuenta (%d bodegas encontradas).', 'veezdelivery-shipping-for-woocommerce' ),
+                        intval( $sync['count'] )
+                    )
+                );
+            }
+        } elseif ( ! empty( $sync['error'] ) && $credentials_changed ) {
+            WC_Admin_Settings::add_error(
+                sprintf(
+                    /* translators: %s: error message */
+                    __( 'VeezDelivery: No se pudieron sincronizar las bodegas de la nueva cuenta (%s).', 'veezdelivery-shipping-for-woocommerce' ),
+                    $sync['error']
                 )
             );
         }
@@ -204,6 +259,71 @@ class VeezDelivery_Integration extends WC_Integration {
     }
 
     /**
+     * Handle manual warehouse & vehicle-type synchronization via admin-post.php.
+     */
+    public static function handle_sync_warehouses() {
+        check_admin_referer( 'veezdelivery_sync_warehouses_action', 'veezdelivery_sync_warehouses_nonce' );
+
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_die( esc_html__( 'No tienes permisos suficientes para realizar esta acción.', 'veezdelivery-shipping-for-woocommerce' ) );
+        }
+
+        $query_args = array(
+            'page'    => 'wc-settings',
+            'tab'     => 'integration',
+            'section' => 'veezdelivery_integration',
+        );
+
+        if ( class_exists( 'VeezDelivery_API' ) ) {
+            VeezDelivery_API::ensure_account_context_fresh();
+            $sync = VeezDelivery_API::sync_warehouses_and_cartypes( true );
+
+            if ( ! empty( $sync['success'] ) ) {
+                // Reconcile zones in case a warehouse was deleted in the merchant's panel.
+                $valid_ids = array();
+                foreach ( $sync['warehouses'] as $wh ) {
+                    if ( is_array( $wh ) && isset( $wh['id'] ) ) {
+                        $valid_ids[] = strval( $wh['id'] );
+                    }
+                }
+                VeezDelivery_API::prune_invalid_zone_warehouses( $valid_ids );
+
+                $query_args['veezdelivery_warehouses_synced'] = '1';
+                $query_args['veezdelivery_wh_count']          = intval( $sync['count'] );
+            } else {
+                $query_args['veezdelivery_warehouses_sync_error'] = rawurlencode(
+                    ! empty( $sync['error'] )
+                        ? $sync['error']
+                        : __( 'No se pudieron sincronizar las bodegas.', 'veezdelivery-shipping-for-woocommerce' )
+                );
+            }
+        }
+
+        wp_safe_redirect( add_query_arg( $query_args, admin_url( 'admin.php' ) ) );
+        exit;
+    }
+
+    /**
+     * Render a persistent admin notice when an API Key or mode change cleared shipping zone warehouses.
+     */
+    public static function render_reconfig_admin_notice() {
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            return;
+        }
+
+        if ( 'yes' !== get_option( 'veezdelivery_needs_warehouse_reconfig', 'no' ) ) {
+            return;
+        }
+
+        $shipping_url = admin_url( 'admin.php?page=wc-settings&tab=shipping' );
+        echo '<div class="notice notice-warning" style="border-radius: 8px; border-left-color: #F59E0B;"><p>' .
+            '<strong>' . esc_html__( 'VeezDelivery: Requiere seleccionar bodega de despacho.', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
+            esc_html__( 'Se detectó un cambio de cuenta/API Key o se eliminó una bodega previa. Por favor selecciona una bodega activa de tu cuenta en tus zonas de envío para reanudar las cotizaciones y despachos.', 'veezdelivery-shipping-for-woocommerce' ) . ' ' .
+            '<a href="' . esc_url( $shipping_url ) . '" style="font-weight: 600;">' . esc_html__( 'Ir a Zonas de envío →', 'veezdelivery-shipping-for-woocommerce' ) . '</a>' .
+            '</p></div>';
+    }
+
+    /**
      * Override admin_options to render settings form plus the system logs section.
      */
     public function admin_options() {
@@ -211,21 +331,60 @@ class VeezDelivery_Integration extends WC_Integration {
             echo '<div class="notice notice-success is-dismissible" style="border-radius: 8px; border-left-color: #10B981;"><p>' . esc_html__( 'Logs del sistema de VeezDelivery eliminados con éxito.', 'veezdelivery-shipping-for-woocommerce' ) . '</p></div>';
         }
 
+        if ( isset( $_GET['veezdelivery_warehouses_synced'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['veezdelivery_warehouses_synced'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $wh_count = isset( $_GET['veezdelivery_wh_count'] ) ? absint( $_GET['veezdelivery_wh_count'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            echo '<div class="notice notice-success is-dismissible" style="border-radius: 8px; border-left-color: #10B981;"><p>' .
+                esc_html(
+                    sprintf(
+                        /* translators: %d: number of synced warehouses */
+                        __( 'Bodegas de VeezDelivery sincronizadas correctamente (%d bodegas encontradas para la cuenta activa).', 'veezdelivery-shipping-for-woocommerce' ),
+                        $wh_count
+                    )
+                ) .
+                '</p></div>';
+        } elseif ( isset( $_GET['veezdelivery_warehouses_sync_error'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $sync_err = sanitize_text_field( rawurldecode( wp_unslash( $_GET['veezdelivery_warehouses_sync_error'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            echo '<div class="notice notice-error is-dismissible" style="border-radius: 8px; border-left-color: #DC2626;"><p><strong>' .
+                esc_html__( 'Error al sincronizar bodegas:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
+                esc_html( $sync_err ) .
+                '</p></div>';
+        }
+
+        $sync_warehouses_url = wp_nonce_url(
+            admin_url( 'admin-post.php?action=veezdelivery_sync_warehouses' ),
+            'veezdelivery_sync_warehouses_action',
+            'veezdelivery_sync_warehouses_nonce'
+        );
+
         $conn_status = get_option( 'veezdelivery_connection_status', array() );
         if ( ! empty( $conn_status ) && is_array( $conn_status ) ) {
             if ( ! empty( $conn_status['connected'] ) ) {
-                echo '<div class="notice notice-success" style="border-radius: 8px; border-left-color: #16A34A; margin: 12px 0;"><p><strong>' .
+                echo '<div class="notice notice-success" style="border-radius: 8px; border-left-color: #16A34A; margin: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px;"><p style="margin: 0;"><strong>' .
                     esc_html__( 'Sitio conectado y activo:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
                     esc_html( isset( $conn_status['host'] ) ? $conn_status['host'] : '' ) .
                     ' &middot; ' .
                     esc_html__( 'Última verificación:', 'veezdelivery-shipping-for-woocommerce' ) . ' ' .
                     esc_html( isset( $conn_status['checked_at'] ) ? $conn_status['checked_at'] : '' ) .
-                    '</p></div>';
+                    '</p>' .
+                    '<a href="' . esc_url( $sync_warehouses_url ) . '" class="button button-secondary" style="border-radius: 8px;">' .
+                    esc_html__( 'Sincronizar bodegas', 'veezdelivery-shipping-for-woocommerce' ) .
+                    '</a></div>';
             } elseif ( ! empty( $conn_status['message'] ) ) {
-                echo '<div class="notice notice-error" style="border-radius: 8px; border-left-color: #DC2626; margin: 12px 0;"><p><strong>' .
+                echo '<div class="notice notice-error" style="border-radius: 8px; border-left-color: #DC2626; margin: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px;"><p style="margin: 0;"><strong>' .
                     esc_html__( 'Error de conexión del sitio:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
                     esc_html( $conn_status['message'] ) .
-                    '</p></div>';
+                    '</p>' .
+                    '<a href="' . esc_url( $sync_warehouses_url ) . '" class="button button-secondary" style="border-radius: 8px;">' .
+                    esc_html__( 'Sincronizar bodegas', 'veezdelivery-shipping-for-woocommerce' ) .
+                    '</a></div>';
+            }
+        } else {
+            $active_creds = class_exists( 'VeezDelivery_API' ) ? VeezDelivery_API::get_active_credentials() : array();
+            if ( ! empty( $active_creds['api_key'] ) ) {
+                echo '<div style="margin: 12px 0;">' .
+                    '<a href="' . esc_url( $sync_warehouses_url ) . '" class="button button-secondary" style="border-radius: 8px;">' .
+                    esc_html__( 'Sincronizar bodegas ahora', 'veezdelivery-shipping-for-woocommerce' ) .
+                    '</a></div>';
             }
         }
 
@@ -315,3 +474,5 @@ class VeezDelivery_Integration extends WC_Integration {
 class_alias( 'VeezDelivery_Integration', 'WC_Integration_VeezDelivery' );
 
 add_action( 'admin_post_veezdelivery_clear_logs', array( 'VeezDelivery_Integration', 'handle_clear_logs' ) );
+add_action( 'admin_post_veezdelivery_sync_warehouses', array( 'VeezDelivery_Integration', 'handle_sync_warehouses' ) );
+add_action( 'admin_notices', array( 'VeezDelivery_Integration', 'render_reconfig_admin_notice' ) );

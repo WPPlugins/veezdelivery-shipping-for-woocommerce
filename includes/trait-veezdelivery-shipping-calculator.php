@@ -81,6 +81,11 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             }
         }
 
+        // Validar que el caché local y las bodegas correspondan a la API Key activa
+        if (class_exists('VeezDelivery_API')) {
+            VeezDelivery_API::ensure_account_context_fresh();
+        }
+
         // RECUPERAR BODEGA FÍSICA Y COORDENADAS DESDE BASE DE DATOS DE WORDPRESS
         $origin_address = '';
         $origin_lat = 0;
