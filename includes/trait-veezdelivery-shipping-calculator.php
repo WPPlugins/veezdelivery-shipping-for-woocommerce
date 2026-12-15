@@ -146,6 +146,9 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             }
         }
 
+        $raw_max_dist = $this->get_option('max_distance_km', '');
+        $max_distance_km = (is_numeric($raw_max_dist) && floatval($raw_max_dist) > 0) ? floatval($raw_max_dist) : null;
+
         $body_data = array(
             'destination'      => $dest_address,
             'origin'           => !empty($origin_address) ? $origin_address : null,
@@ -157,6 +160,7 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             'prep_time_mins'   => $prep_time_mins,
             'cutoff_time'      => $cutoff_time,
             'allowed_cartypes' => (!empty($allowed_cartypes) && is_array($allowed_cartypes)) ? array_values($allowed_cartypes) : null,
+            'max_distance_km'  => $max_distance_km,
             'test_mode'        => ($this->test_mode === 'yes')
         );
 

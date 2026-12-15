@@ -93,6 +93,18 @@ trait VeezDelivery_Shipping_Admin_Trait {
                 'options'     => $cartype_options,
                 'desc_tip'    => false,
             ),
+            'max_distance_km' => array(
+                'title'       => __('Distancia Máxima de Cobertura (km, Opcional)', 'veezdelivery-shipping-for-woocommerce'),
+                'type'        => 'number',
+                'description' => __('Tope máximo en kilómetros para mostrar tarifas Veez en el checkout (ej. 10). Si se deja vacío, se usa el límite configurado en cada vehículo y bodega.', 'veezdelivery-shipping-for-woocommerce'),
+                'default'     => '',
+                'custom_attributes' => array(
+                    'min'  => '1',
+                    'max'  => '500',
+                    'step' => '0.5',
+                ),
+                'desc_tip'    => false,
+            ),
             'handling_fee' => array(
                 'title'       => __('Comisión o Cargo Extra Fijo (Opcional)', 'veezdelivery-shipping-for-woocommerce'),
                 'type'        => 'price',
