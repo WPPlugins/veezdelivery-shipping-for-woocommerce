@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.8
+Stable tag: 2.1.9
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.1.9 =
+* Cobertura Oficial de Vehículos: Se centralizan los límites máximos de distancia en la configuración oficial de vehículos de la plataforma (respetando la intersección de vehículos habilitados por zona y bodega).
+
 = 2.1.8 =
 * Cobertura por Distancia Máxima: Nueva opción **Distancia Máxima de Cobertura (km)** por zona de envío para ocultar automáticamente las tarifas de Veez en el checkout cuando el destino supera el límite configurado (en intersección con las reglas de cada bodega).
 
@@ -169,6 +172,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.1.9 =
+* Cobertura Oficial de Vehículos: Se centralizan los límites máximos de distancia en la configuración oficial de vehículos de la plataforma (respetando la intersección de vehículos habilitados por zona y bodega).
 
 = 2.1.8 =
 * Cobertura por Distancia Máxima: Nueva opción **Distancia Máxima de Cobertura (km)** por zona de envío para ocultar automáticamente las tarifas de Veez en el checkout cuando el destino supera el límite configurado (en intersección con las reglas de cada bodega).
