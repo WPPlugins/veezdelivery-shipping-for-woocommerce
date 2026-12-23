@@ -141,7 +141,7 @@ class VeezDelivery_Order_Dispatcher {
 
         $active_country = class_exists( 'VeezDelivery_Country_Rules' )
             ? VeezDelivery_Country_Rules::get_active_country_code()
-            : ( $dest_country ?: 'CL' );
+            : ( $dest_country ?: '' );
         $raw_phone      = $order->get_shipping_phone() ?: $order->get_billing_phone();
         $customer_phone = class_exists( 'VeezDelivery_Country_Rules' )
             ? VeezDelivery_Country_Rules::normalize_phone( $raw_phone, $active_country )

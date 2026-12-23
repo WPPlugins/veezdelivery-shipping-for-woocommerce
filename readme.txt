@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -116,6 +116,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.3.1 =
+* Motor `checksumAlgorithm` 100% dinámico sin países hardcodeados: Validación y formateo de documentos personales y empresariales guiados íntegramente por el bloque `country_rules` sincronizado desde la organización en VeezDelivery, junto con soporte de clases de envío (`shipping_classes`) y tarifas elegibles (`eligible`).
+
 = 2.3.0 =
 * Soporte Multi-País Dinámico: Sincronización automática de reglas fiscales y geográficas (`country_rules`) desde el perfil de organización sin necesidad de actualizar el plugin al habilitar nuevos países, manteniendo prioridad estricta de validación Módulo 11 para RUT chileno y reglas nativas por país.
 * Mis Destinatarios y Organizaciones: Integración nativa con el directorio `/api/v1/recipients` y soporte multi-empresa (`organization_id`) compatible con Checkout Clásico, Bloques Gutenberg y HPOS.
@@ -177,6 +180,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.3.1 =
+* Motor matemático `checksumAlgorithm` 100% dinámico sin países fijos, soporte de clases de envío (`shipping_classes`) y tarifas elegibles (`eligible`).
 
 = 2.3.0 =
 * Soporte multi-país dinámico (country_rules), integración con Mis destinatarios y organizaciones sobre API REST v1.4, manteniendo validación nativa Módulo 11 para Chile.

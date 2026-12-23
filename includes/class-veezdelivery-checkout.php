@@ -68,17 +68,6 @@ class VeezDelivery_Checkout {
     }
 
     /**
-     * Returns true when the effective country is Chile (strict RUT Modulo-11 rules).
-     *
-     * @param string|null $country_code Optional ISO country code override.
-     * @return bool
-     */
-    private function is_chile_context( $country_code = null ) {
-        $cc = null !== $country_code ? strtoupper( trim( strval( $country_code ) ) ) : $this->get_effective_country_code();
-        return 'CL' === $cc;
-    }
-
-    /**
      * Add tax ID / RUT field to WooCommerce Billing fields (Classic checkout)
      */
     public function add_billing_rut_field( $fields ) {
@@ -175,10 +164,10 @@ class VeezDelivery_Checkout {
         }
         if ( ! empty( $tax_id ) ) {
             $order_cc = strtoupper( strval( $order->get_billing_country() ) );
-            $label    = ( 'CL' === $order_cc )
-                ? __( 'RUT Destinatario', 'veezdelivery-shipping-for-woocommerce' )
-                : __( 'Identificación tributaria destinatario', 'veezdelivery-shipping-for-woocommerce' );
-            echo '<p><strong>' . esc_html( $label ) . ':</strong> ' . esc_html( $tax_id ) . '</p>';
+            $rule     = class_exists( 'VeezDelivery_Country_Rules' )
+                ? VeezDelivery_Country_Rules::get_rule( $order_cc )
+                : array( 'label' => __( 'Documento destinatario', 'veezdelivery-shipping-for-woocommerce' ) );
+            echo '<p><strong>' . esc_html( $rule['label'] ) . ':</strong> ' . esc_html( $tax_id ) . '</p>';
         }
     }
 
@@ -192,29 +181,30 @@ class VeezDelivery_Checkout {
                 'veezdelivery-checkout-rut-val',
                 VEEZ_PLUGIN_URL . 'assets/js/checkout.js',
                 array(),
-                defined( 'VEEZ_VERSION' ) ? VEEZ_VERSION : '2.3.0',
+                defined( 'VEEZ_VERSION' ) ? VEEZ_VERSION : '2.3.1',
                 true
             );
             $rule = class_exists( 'VeezDelivery_Country_Rules' )
                 ? VeezDelivery_Country_Rules::get_rule( $base_country )
-                : array( 'label' => 'Tax ID', 'placeholder' => '12.345.678-5', 'required' => true );
+                : array( 'label' => 'ID', 'placeholder' => 'ID', 'required' => true );
             wp_localize_script(
                 'veezdelivery-checkout-rut-val',
                 'veezCheckoutConfig',
                 array(
                     'baseCountry'         => $base_country,
-                    'isChile'             => $this->is_chile_context( $base_country ),
                     'taxIdLabel'          => $rule['label'],
                     'taxIdPlaceholder'    => $rule['placeholder'],
                     'taxIdRequired'       => ! empty( $rule['required'] ),
                     'formatType'          => isset( $rule['format_type'] ) ? $rule['format_type'] : 'alphanumeric_hyphen',
+                    'checksumAlgorithm'   => isset( $rule['checksum_algorithm'] ) ? $rule['checksum_algorithm'] : 'none',
                     'minLength'           => isset( $rule['min_length'] ) ? intval( $rule['min_length'] ) : 4,
                     'maxLength'           => isset( $rule['max_length'] ) ? intval( $rule['max_length'] ) : 24,
+                    'personalRule'        => isset( $rule['personal_rule'] ) ? $rule['personal_rule'] : null,
                     'companyRule'         => isset( $rule['company_rule'] ) ? $rule['company_rule'] : null,
                     'hasNativeChecksum'   => ! empty( $rule['has_native_checksum'] ),
                     'msgRutRequired'      => sprintf( __( 'El campo %s es obligatorio.', 'veezdelivery-shipping-for-woocommerce' ), $rule['label'] ),
                     'msgRutInvalid'       => sprintf( __( 'El %1$s ingresado no es válido (ej: %2$s)', 'veezdelivery-shipping-for-woocommerce' ), $rule['label'], $rule['placeholder'] ),
-                    'msgTaxIdInvalid'     => sprintf( __( 'Ingresa un %s válido (ej: %s).', 'veezdelivery-shipping-for-woocommerce' ), $rule['label'], $rule['placeholder'] ),
+                    'msgTaxIdInvalid'     => sprintf( __( 'Ingresa un %1$s válido (ej: %2$s).', 'veezdelivery-shipping-for-woocommerce' ), $rule['label'], $rule['placeholder'] ),
                 )
             );
         }
@@ -337,40 +327,7 @@ class VeezDelivery_Checkout {
         if ( class_exists( 'VeezDelivery_Country_Rules' ) ) {
             return VeezDelivery_Country_Rules::validate_tax_id( $value, $country_code );
         }
-        if ( $this->is_chile_context( $country_code ) ) {
-            return $this->validate_rut_number( $value );
-        }
         $cleaned = preg_replace( '/[^A-Z0-9\-]/', '', strtoupper( trim( strval( $value ) ) ) );
-        return strlen( $cleaned ) >= 6 && strlen( $cleaned ) <= 20 && preg_match( '/[A-Z0-9]/', $cleaned ) === 1;
-    }
-
-    /**
-     * Helper para validar RUT chileno usando algoritmo Módulo 11
-     */
-    private function validate_rut_number( $rut ) {
-        $rut_clean = preg_replace( '/[^0-9kK]/', '', $rut );
-        if ( strlen( $rut_clean ) < 7 ) {
-            return false;
-        }
-        $body = substr( $rut_clean, 0, -1 );
-        $dv   = strtoupper( substr( $rut_clean, -1 ) );
-
-        $sum = 0;
-        $mul = 2;
-        for ( $i = strlen( $body ) - 1; $i >= 0; $i-- ) {
-            $sum += intval( $body[ $i ] ) * $mul;
-            $mul  = $mul === 7 ? 2 : $mul + 1;
-        }
-        $mod         = 11 - ( $sum % 11 );
-        $expected_dv = '';
-        if ( 11 === $mod ) {
-            $expected_dv = '0';
-        } elseif ( 10 === $mod ) {
-            $expected_dv = 'K';
-        } else {
-            $expected_dv = strval( $mod );
-        }
-
-        return $dv === $expected_dv;
+        return strlen( $cleaned ) >= 4 && strlen( $cleaned ) <= 24 && preg_match( '/[A-Z0-9]/', $cleaned ) === 1;
     }
 }
