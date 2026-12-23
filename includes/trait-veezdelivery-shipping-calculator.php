@@ -29,31 +29,30 @@ trait VeezDelivery_Shipping_Calculator_Trait {
         if (empty($addr1) && !empty($package['destination']['address_1'])) {
             $addr1 = $package['destination']['address_1'];
         }
-        if (!empty($addr1)) {
-            $dest_address .= $addr1 . ', ';
-        }
-        if (!empty($package['destination']['address_2'])) {
-            $dest_address .= $package['destination']['address_2'] . ', ';
-        }
-        if (!empty($package['destination']['city'])) {
-            $dest_address .= $package['destination']['city'] . ', ';
-        }
-        if (!empty($package['destination']['state'])) {
-            $dest_address .= $package['destination']['state'] . ', ';
-        }
-        if (!empty($package['destination']['postcode'])) {
-            $dest_address .= $package['destination']['postcode'] . ', ';
-        }
-        if (!empty($package['destination']['country'])) {
-            $dest_address .= $package['destination']['country'];
+        $dest_country = !empty($package['destination']['country']) ? strtoupper(sanitize_text_field($package['destination']['country'])) : VeezDelivery_Country_Rules::get_active_country_code();
+        $dest_state   = !empty($package['destination']['state']) ? sanitize_text_field($package['destination']['state']) : '';
+        $state_label  = $dest_state;
+        if (!empty($dest_state) && function_exists('WC') && WC()->countries) {
+            $states = WC()->countries->get_states($dest_country);
+            if (is_array($states) && isset($states[$dest_state])) {
+                $state_label = $states[$dest_state];
+            }
         }
 
-        $dest_address = trim($dest_address, ', ');
+        $dest_parts = array_filter(array(
+            $addr1,
+            !empty($package['destination']['address_2']) ? $package['destination']['address_2'] : '',
+            !empty($package['destination']['city']) ? $package['destination']['city'] : '',
+            $state_label,
+            !empty($package['destination']['postcode']) ? $package['destination']['postcode'] : '',
+            $dest_country,
+        ));
+        $dest_address = implode(', ', $dest_parts);
         if (empty($dest_address)) {
             return;
         }
 
-        // Extraer peso acumulado y clases de envío del carrito
+        // Extraer peso acumulado normalizado a KG y clases de envío del carrito
         $total_weight = 0;
         $shipping_classes = array();
         $items_payload = array();
@@ -62,7 +61,10 @@ trait VeezDelivery_Shipping_Calculator_Trait {
             foreach ($package['contents'] as $item) {
                 $product = $item['data'] ?? null;
                 if ($product) {
-                    $weight = floatval($product->get_weight() ?: 0);
+                    $raw_weight = floatval($product->get_weight() ?: 0);
+                    $weight = ($raw_weight > 0 && function_exists('wc_get_weight'))
+                        ? floatval(wc_get_weight($raw_weight, 'kg'))
+                        : $raw_weight;
                     $qty = intval($item['quantity'] ?? 1);
                     $total_weight += ($weight * $qty);
 
@@ -148,9 +150,14 @@ trait VeezDelivery_Shipping_Calculator_Trait {
 
         $body_data = array(
             'destination'      => $dest_address,
+            'country_code'     => $dest_country,
+            'region'           => $state_label,
+            'comuna'           => !empty($package['destination']['city']) ? sanitize_text_field($package['destination']['city']) : '',
+            'currency'         => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : '',
             'origin'           => !empty($origin_address) ? $origin_address : null,
             'warehouse_id'     => $warehouse_id,
             'total_weight'     => $total_weight,
+            'total_weight_kg'  => $total_weight,
             'shipping_classes' => array_unique($shipping_classes),
             'items'            => $items_payload,
             'handling_fee'     => $this->handling_fee,
@@ -206,7 +213,11 @@ trait VeezDelivery_Shipping_Calculator_Trait {
                 }
             }
 
-            $rate_cost = floatval($rate['cost']) + $this->handling_fee;
+            // quote.service.js ya incluye handling_fee dentro de rate['cost']; evitar doble cobro
+            $rate_currency = !empty($rate['currency_code']) ? $rate['currency_code'] : null;
+            $rate_cost = class_exists('VeezDelivery_Country_Rules')
+                ? VeezDelivery_Country_Rules::format_cost(floatval($rate['cost']), $rate_currency)
+                : floatval($rate['cost']);
             $duration_text = ('yes' === $show_estimated_time && !empty($rate['estimated_minutes']))
                 ? ' (~' . $rate['estimated_minutes'] . ' min)'
                 : '';

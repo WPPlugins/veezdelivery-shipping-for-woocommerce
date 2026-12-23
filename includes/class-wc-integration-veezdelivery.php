@@ -68,8 +68,14 @@ class VeezDelivery_Integration extends WC_Integration {
             return $saved;
         }
 
-        $api      = new VeezDelivery_API();
-        $response = $api->activate_connection();
+        $api                  = new VeezDelivery_API();
+        $auto_save_recipients = 'yes' === $this->get_option( 'auto_save_recipients', 'no' );
+        $response             = $api->activate_connection();
+        $api->update_merchant_settings( array( 'auto_save_recipients' => $auto_save_recipients ) );
+        $org_profile          = $api->get_organization_profile( true );
+        if ( ! is_wp_error( $org_profile ) && ! empty( $org_profile ) ) {
+            update_option( 'veezdelivery_org_profile', $org_profile, false );
+        }
 
         if ( is_wp_error( $response ) ) {
             $err_msg = $response->get_error_message();
@@ -219,6 +225,14 @@ class VeezDelivery_Integration extends WC_Integration {
                 'description' => __( 'Envía un correo de notificación al administrador de la tienda tan pronto como el repartidor confirme la entrega.', 'veezdelivery-shipping-for-woocommerce' ),
                 'desc_tip'    => false,
             ),
+            'auto_save_recipients' => array(
+                'title'       => __( 'Mis Destinatarios', 'veezdelivery-shipping-for-woocommerce' ),
+                'type'        => 'checkbox',
+                'label'       => __( 'Guardar destinatarios automáticamente en Mis destinatarios de Veez', 'veezdelivery-shipping-for-woocommerce' ),
+                'default'     => 'yes',
+                'description' => __( 'Sincroniza automáticamente los datos de entrega de tus compradores en la libreta privada Mis destinatarios de tu organización en VeezDelivery (respetando el país de operación).', 'veezdelivery-shipping-for-woocommerce' ),
+                'desc_tip'    => false,
+            ),
             'enable_telemetry' => array(
                 'title'       => __( 'Reportes de Errores', 'veezdelivery-shipping-for-woocommerce' ),
                 'type'        => 'checkbox',
@@ -276,6 +290,8 @@ class VeezDelivery_Integration extends WC_Integration {
 
         if ( class_exists( 'VeezDelivery_API' ) ) {
             VeezDelivery_API::ensure_account_context_fresh();
+            $api_client = new VeezDelivery_API();
+            $api_client->get_organization_profile( true );
             $sync = VeezDelivery_API::sync_warehouses_and_cartypes( true );
 
             if ( ! empty( $sync['success'] ) ) {
@@ -297,6 +313,79 @@ class VeezDelivery_Integration extends WC_Integration {
                         : __( 'No se pudieron sincronizar las bodegas.', 'veezdelivery-shipping-for-woocommerce' )
                 );
             }
+        }
+
+        wp_safe_redirect( add_query_arg( $query_args, admin_url( 'admin.php' ) ) );
+        exit;
+    }
+
+    /**
+     * Sincroniza los clientes de los últimos pedidos WooCommerce hacia Mis destinatarios (/api/v1/recipients/import).
+     */
+    public static function handle_sync_recipients() {
+        check_admin_referer( 'veezdelivery_sync_recipients_action', 'veezdelivery_sync_recipients_nonce' );
+
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_die( esc_html__( 'No tienes permisos suficientes para realizar esta acción.', 'veezdelivery-shipping-for-woocommerce' ) );
+        }
+
+        $query_args = array(
+            'page'    => 'wc-settings',
+            'tab'     => 'integration',
+            'section' => 'veezdelivery_integration',
+        );
+
+        $orders = wc_get_orders( array( 'limit' => 100, 'orderby' => 'date', 'order' => 'DESC' ) );
+        $items  = array();
+        $seen   = array();
+        $cc     = class_exists( 'VeezDelivery_Country_Rules' ) ? VeezDelivery_Country_Rules::get_active_country_code() : 'CL';
+
+        foreach ( $orders as $order ) {
+            $tax_id = $order->get_meta( '_billing_tax_id' ) ?: $order->get_meta( '_billing_rut' ) ?: $order->get_meta( 'billing_rut' );
+            $tax_id = trim( (string) $tax_id );
+            if ( '' === $tax_id || isset( $seen[ $tax_id ] ) ) {
+                continue;
+            }
+            $seen[ $tax_id ] = true;
+            $addr_1 = $order->get_shipping_address_1() ?: $order->get_billing_address_1();
+            $addr_2 = $order->get_shipping_address_2() ?: $order->get_billing_address_2();
+            $city   = $order->get_shipping_city() ?: $order->get_billing_city();
+            $state  = $order->get_shipping_state() ?: $order->get_billing_state();
+            $addr   = implode( ', ', array_filter( array( $addr_1, $city, $state, $cc ) ) );
+
+            $items[] = array(
+                'tax_id'     => $tax_id,
+                'first_name' => $order->get_shipping_first_name() ?: $order->get_billing_first_name(),
+                'last_name'  => $order->get_shipping_last_name() ?: $order->get_billing_last_name(),
+                'phone'      => class_exists( 'VeezDelivery_Country_Rules' )
+                    ? VeezDelivery_Country_Rules::normalize_phone( $order->get_billing_phone(), $cc )
+                    : $order->get_billing_phone(),
+                'email'      => $order->get_billing_email(),
+                'source'     => 'woocommerce',
+                'addresses'  => ! empty( $addr ) ? array(
+                    array(
+                        'label'       => __( 'Dirección WooCommerce', 'veezdelivery-shipping-for-woocommerce' ),
+                        'address'     => $addr,
+                        'comuna'      => $city,
+                        'region'      => $state,
+                        'unit_number' => $addr_2,
+                        'isDefault'   => true,
+                    ),
+                ) : array(),
+            );
+        }
+
+        if ( ! empty( $items ) && class_exists( 'VeezDelivery_API' ) ) {
+            $api = new VeezDelivery_API();
+            $res = $api->import_recipients( $items );
+            if ( ! is_wp_error( $res ) && ! empty( $res['success'] ) ) {
+                $query_args['veezdelivery_recipients_synced'] = intval( $res['importedCount'] ?? 0 );
+            } else {
+                $err_msg = is_wp_error( $res ) ? $res->get_error_message() : __( 'Error sincronizando destinatarios.', 'veezdelivery-shipping-for-woocommerce' );
+                $query_args['veezdelivery_recipients_error'] = rawurlencode( $err_msg );
+            }
+        } else {
+            $query_args['veezdelivery_recipients_synced'] = 0;
         }
 
         wp_safe_redirect( add_query_arg( $query_args, admin_url( 'admin.php' ) ) );
@@ -350,11 +439,51 @@ class VeezDelivery_Integration extends WC_Integration {
                 '</p></div>';
         }
 
+        if ( isset( $_GET['veezdelivery_recipients_synced'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $rec_count = absint( $_GET['veezdelivery_recipients_synced'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            echo '<div class="notice notice-success is-dismissible" style="border-radius: 8px; border-left-color: #10B981;"><p>' .
+                esc_html( sprintf( __( 'Mis destinatarios sincronizados con VeezDelivery (%d clientes procesados).', 'veezdelivery-shipping-for-woocommerce' ), $rec_count ) ) .
+                '</p></div>';
+        } elseif ( isset( $_GET['veezdelivery_recipients_error'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $rec_err = sanitize_text_field( rawurldecode( wp_unslash( $_GET['veezdelivery_recipients_error'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            echo '<div class="notice notice-error is-dismissible" style="border-radius: 8px; border-left-color: #DC2626;"><p><strong>' .
+                esc_html__( 'Error sincronizando Mis destinatarios:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' . esc_html( $rec_err ) . '</p></div>';
+        }
+
         $sync_warehouses_url = wp_nonce_url(
             admin_url( 'admin-post.php?action=veezdelivery_sync_warehouses' ),
             'veezdelivery_sync_warehouses_action',
             'veezdelivery_sync_warehouses_nonce'
         );
+        $sync_recipients_url = wp_nonce_url(
+            admin_url( 'admin-post.php?action=veezdelivery_sync_recipients' ),
+            'veezdelivery_sync_recipients_action',
+            'veezdelivery_sync_recipients_nonce'
+        );
+
+        $org_profile = get_option( 'veezdelivery_org_profile', array() );
+        if ( is_array( $org_profile ) && ! empty( $org_profile['orgId'] ) ) {
+            $org_cc   = strtoupper( (string) ( $org_profile['countryCode'] ?? '' ) );
+            $wc_base  = function_exists( 'wc_get_base_location' ) ? wc_get_base_location() : array();
+            $wc_cc    = strtoupper( (string) ( $wc_base['country'] ?? '' ) );
+            $org_name = $org_profile['businessName'] ?? $org_profile['storeName'] ?? $org_profile['orgId'];
+            echo '<div style="background:#ffffff;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;margin:12px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' .
+                '<div><strong>' . esc_html__( 'Organización Veez conectada:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
+                esc_html( $org_name ) . ' (<code>' . esc_html( $org_profile['orgId'] ) . '</code>)' .
+                ( ! empty( $org_profile['taxId'] ) ? ' &middot; ' . esc_html( $org_profile['taxId'] ) : '' ) .
+                ( ! empty( $org_cc ) ? ' &middot; ' . esc_html( $org_cc . ' / ' . ( $org_profile['currencyCode'] ?? '' ) ) : '' ) .
+                '</div>' .
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;">' .
+                '<a href="' . esc_url( $sync_warehouses_url ) . '" class="button button-secondary" style="border-radius:9999px;">' . esc_html__( 'Sincronizar organización y bodegas', 'veezdelivery-shipping-for-woocommerce' ) . '</a>' .
+                '<a href="' . esc_url( $sync_recipients_url ) . '" class="button button-secondary" style="border-radius:9999px;">' . esc_html__( 'Sincronizar Mis destinatarios', 'veezdelivery-shipping-for-woocommerce' ) . '</a>' .
+                '</div></div>';
+            if ( ! empty( $org_cc ) && ! empty( $wc_cc ) && $org_cc !== $wc_cc ) {
+                echo '<div class="notice notice-warning" style="border-radius:8px;border-left-color:#F59E0B;"><p><strong>' .
+                    esc_html__( 'Advertencia de país:', 'veezdelivery-shipping-for-woocommerce' ) . '</strong> ' .
+                    esc_html( sprintf( __( 'Tu organización en Veez opera en %1$s pero tu tienda WooCommerce está configurada en %2$s. VeezDelivery valida cobertura e identidad fiscal según el país inmutable de tu organización (%1$s).', 'veezdelivery-shipping-for-woocommerce' ), $org_cc, $wc_cc ) ) .
+                    '</p></div>';
+            }
+        }
 
         $conn_status = get_option( 'veezdelivery_connection_status', array() );
         if ( ! empty( $conn_status ) && is_array( $conn_status ) ) {
@@ -475,4 +604,5 @@ class_alias( 'VeezDelivery_Integration', 'WC_Integration_VeezDelivery' );
 
 add_action( 'admin_post_veezdelivery_clear_logs', array( 'VeezDelivery_Integration', 'handle_clear_logs' ) );
 add_action( 'admin_post_veezdelivery_sync_warehouses', array( 'VeezDelivery_Integration', 'handle_sync_warehouses' ) );
+add_action( 'admin_post_veezdelivery_sync_recipients', array( 'VeezDelivery_Integration', 'handle_sync_recipients' ) );
 add_action( 'admin_notices', array( 'VeezDelivery_Integration', 'render_reconfig_admin_notice' ) );

@@ -20,6 +20,43 @@ class VeezDelivery_Tracking {
 
         // Render in emails sent to customer
         add_action( 'woocommerce_email_after_order_table', array( $this, 'render_tracking_section_in_email' ), 10, 4 );
+
+        // Render warehouse pickup/return PINs & multi-package info strictly inside WP Admin order view
+        add_action( 'woocommerce_admin_order_data_after_shipping_address', array( $this, 'render_admin_warehouse_box' ) );
+    }
+
+    /**
+     * Muestra códigos PIN internos de bodega (retiro/retorno) y paquetes únicamente en WP-Admin.
+     *
+     * @param WC_Order $order WooCommerce Order.
+     */
+    public function render_admin_warehouse_box( $order ) {
+        if ( ! $order ) {
+            return;
+        }
+        $booking_id = $order->get_meta( '_veez_booking_id' );
+        if ( empty( $booking_id ) ) {
+            return;
+        }
+        $pickup_pin = $order->get_meta( '_veez_pickup_pin' );
+        $return_pin = $order->get_meta( '_veez_return_pin' );
+        $org_id     = $order->get_meta( '_veez_org_id' );
+        $status     = $order->get_meta( '_veez_delivery_status' );
+        echo '<div class="veezdelivery-admin-order-meta" style="margin-top:12px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">';
+        echo '<p style="margin:0 0 6px;"><strong>VeezDelivery</strong> (' . esc_html( $booking_id ) . ')</p>';
+        if ( ! empty( $org_id ) ) {
+            echo '<p style="margin:2px 0;font-size:12px;">' . esc_html__( 'Organización:', 'veezdelivery-shipping-for-woocommerce' ) . ' <code>' . esc_html( $org_id ) . '</code></p>';
+        }
+        if ( ! empty( $status ) ) {
+            echo '<p style="margin:2px 0;font-size:12px;">' . esc_html__( 'Estado:', 'veezdelivery-shipping-for-woocommerce' ) . ' <strong>' . esc_html( $this->get_status_label( $status ) ) . '</strong></p>';
+        }
+        if ( ! empty( $pickup_pin ) ) {
+            echo '<p style="margin:2px 0;font-size:12px;">' . esc_html__( 'PIN de retiro (bodega):', 'veezdelivery-shipping-for-woocommerce' ) . ' <code>' . esc_html( $pickup_pin ) . '</code></p>';
+        }
+        if ( ! empty( $return_pin ) ) {
+            echo '<p style="margin:2px 0;font-size:12px;">' . esc_html__( 'PIN de retorno (devolución):', 'veezdelivery-shipping-for-woocommerce' ) . ' <code>' . esc_html( $return_pin ) . '</code></p>';
+        }
+        echo '</div>';
     }
 
     /**
@@ -35,7 +72,6 @@ class VeezDelivery_Tracking {
         $booking_id   = $order->get_meta( '_veez_booking_id' );
         $status       = $order->get_meta( '_veez_delivery_status' );
         $driver_name  = $order->get_meta( '_veez_driver_name' );
-        $driver_phone = $order->get_meta( '_veez_driver_phone' );
         $tracking_url = $order->get_meta( '_veez_tracking_url' ) ?: ( 'https://rastreo.veez.cl/track/' . $booking_id );
         $otp          = $order->get_meta( '_veez_pin' ) ?: $order->get_meta( '_veez_otp' );
 
@@ -165,16 +201,34 @@ class VeezDelivery_Tracking {
      */
     private function get_status_label( $status ) {
         $statuses = array(
-            'pending'   => __( 'Recibido / En Cola', 'veezdelivery-shipping-for-woocommerce' ),
-            'assigned'  => __( 'Chofer Asignado', 'veezdelivery-shipping-for-woocommerce' ),
-            'pickup'    => __( 'Chofer Retirando', 'veezdelivery-shipping-for-woocommerce' ),
-            'transit'   => __( 'En Camino / Tránsito', 'veezdelivery-shipping-for-woocommerce' ),
-            'delivered' => __( 'Entregado', 'veezdelivery-shipping-for-woocommerce' ),
-            'cancelled' => __( 'Cancelado', 'veezdelivery-shipping-for-woocommerce' ),
-            'failed'    => __( 'Fallo en Entrega', 'veezdelivery-shipping-for-woocommerce' ),
+            'payment_pending'           => __( 'Pago pendiente', 'veezdelivery-shipping-for-woocommerce' ),
+            'pending_payment'           => __( 'Pago pendiente', 'veezdelivery-shipping-for-woocommerce' ),
+            'scheduled'                 => __( 'Programado', 'veezdelivery-shipping-for-woocommerce' ),
+            'rescheduled'               => __( 'Reprogramado', 'veezdelivery-shipping-for-woocommerce' ),
+            'pending'                   => __( 'Recibido / En cola', 'veezdelivery-shipping-for-woocommerce' ),
+            'new'                       => __( 'Buscando repartidor', 'veezdelivery-shipping-for-woocommerce' ),
+            'accepted'                  => __( 'Repartidor asignado', 'veezdelivery-shipping-for-woocommerce' ),
+            'assigned'                  => __( 'Repartidor asignado', 'veezdelivery-shipping-for-woocommerce' ),
+            'arrived'                   => __( 'Repartidor en origen', 'veezdelivery-shipping-for-woocommerce' ),
+            'pickup'                    => __( 'Repartidor retirando', 'veezdelivery-shipping-for-woocommerce' ),
+            'picked_up'                 => __( 'Paquete retirado', 'veezdelivery-shipping-for-woocommerce' ),
+            'started'                   => __( 'En camino al destino', 'veezdelivery-shipping-for-woocommerce' ),
+            'transit'                   => __( 'En camino al destino', 'veezdelivery-shipping-for-woocommerce' ),
+            'reached'                   => __( 'Repartidor en destino', 'veezdelivery-shipping-for-woocommerce' ),
+            'complete'                  => __( 'Entregado', 'veezdelivery-shipping-for-woocommerce' ),
+            'completed'                 => __( 'Entregado', 'veezdelivery-shipping-for-woocommerce' ),
+            'delivered'                 => __( 'Entregado', 'veezdelivery-shipping-for-woocommerce' ),
+            'failed_delivery'           => __( 'Entrega fallida', 'veezdelivery-shipping-for-woocommerce' ),
+            'failed'                    => __( 'Entrega fallida', 'veezdelivery-shipping-for-woocommerce' ),
+            'returning_to_sender'       => __( 'En retorno a origen', 'veezdelivery-shipping-for-woocommerce' ),
+            'return_origin_unavailable' => __( 'Origen no disponible para retorno', 'veezdelivery-shipping-for-woocommerce' ),
+            'returned_to_sender'        => __( 'Devuelto a origen', 'veezdelivery-shipping-for-woocommerce' ),
+            'return_disputed'           => __( 'Retorno en revisión', 'veezdelivery-shipping-for-woocommerce' ),
+            'cancelled'                 => __( 'Cancelado', 'veezdelivery-shipping-for-woocommerce' ),
+            'test_simulated'            => __( 'Simulado (Sandbox)', 'veezdelivery-shipping-for-woocommerce' ),
         );
 
-        $status = strtolower( trim( $status ) );
-        return isset( $statuses[ $status ] ) ? $s_label = $statuses[ $status ] : __( 'Buscando Repartidor', 'veezdelivery-shipping-for-woocommerce' );
+        $normalized = strtolower( trim( (string) $status ) );
+        return isset( $statuses[ $normalized ] ) ? $statuses[ $normalized ] : __( 'Buscando repartidor', 'veezdelivery-shipping-for-woocommerce' );
     }
 }

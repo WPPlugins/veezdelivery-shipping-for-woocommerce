@@ -8,11 +8,11 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.1.9
+Stable tag: 2.3.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Veez (Veez Delivery / VeezDelivery): Envíos y despachos express en Chile con tarifas en tiempo real, validación de RUT y seguimiento GPS.
+Veez (Veez Delivery / VeezDelivery): Envíos y despachos express multi-país con tarifas en tiempo real, validación fiscal por país, Mis destinatarios, organizaciones y seguimiento GPS.
 
 == Description ==
 
@@ -116,6 +116,11 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 
 == Changelog ==
 
+= 2.3.0 =
+* Soporte Multi-País Dinámico: Sincronización automática de reglas fiscales y geográficas (`country_rules`) desde el perfil de organización sin necesidad de actualizar el plugin al habilitar nuevos países, manteniendo prioridad estricta de validación Módulo 11 para RUT chileno y reglas nativas por país.
+* Mis Destinatarios y Organizaciones: Integración nativa con el directorio `/api/v1/recipients` y soporte multi-empresa (`organization_id`) compatible con Checkout Clásico, Bloques Gutenberg y HPOS.
+* Alineación API REST v1.4: Actualización integral de cabeceras de telemetría, contratos de cotización, despacho y sincronización de bodegas.
+
 = 2.1.9 =
 * Cobertura Oficial de Vehículos: Se centralizan los límites máximos de distancia en la configuración oficial de vehículos de la plataforma (respetando la intersección de vehículos habilitados por zona y bodega).
 
@@ -172,6 +177,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.3.0 =
+* Soporte multi-país dinámico (country_rules), integración con Mis destinatarios y organizaciones sobre API REST v1.4, manteniendo validación nativa Módulo 11 para Chile.
 
 = 2.1.9 =
 * Cobertura Oficial de Vehículos: Se centralizan los límites máximos de distancia en la configuración oficial de vehículos de la plataforma (respetando la intersección de vehículos habilitados por zona y bodega).

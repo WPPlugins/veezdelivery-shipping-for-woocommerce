@@ -97,6 +97,9 @@ class VeezDelivery_Webhook {
         $failure_reason_code = isset( $params['failure_reason_code'] ) ? sanitize_text_field( $params['failure_reason_code'] ) : '';
         $driver_name         = isset( $params['driver_name'] ) ? sanitize_text_field( $params['driver_name'] ) : '';
         $tracking_url        = isset( $params['tracking_url'] ) ? esc_url_raw( $params['tracking_url'] ) : '';
+        $delivery_pin        = isset( $params['pin'] ) ? sanitize_text_field( $params['pin'] ) : ( isset( $params['otp'] ) ? sanitize_text_field( $params['otp'] ) : '' );
+        $pickup_pin          = isset( $params['pickup_pin'] ) ? sanitize_text_field( $params['pickup_pin'] ) : '';
+        $return_pin          = isset( $params['return_pin'] ) ? sanitize_text_field( $params['return_pin'] ) : '';
 
         $order = null;
         if ( ! empty( $wc_order_id ) ) {
@@ -141,6 +144,28 @@ class VeezDelivery_Webhook {
         if ( ! empty( $tracking_url ) ) {
             $order->update_meta_data( '_veez_tracking_url', $tracking_url );
         }
+        $normalized_status = strtoupper( ! empty( $internal_status ) ? $internal_status : $status );
+        $terminal_statuses = array( 'COMPLETE', 'COMPLETED', 'DELIVERED', 'RETURNED_TO_SENDER', 'CANCELLED' );
+        if ( in_array( $normalized_status, $terminal_statuses, true ) ) {
+            $order->delete_meta_data( '_veez_pin' );
+            $order->delete_meta_data( '_veez_otp' );
+            $order->delete_meta_data( '_veez_pickup_pin' );
+            $order->delete_meta_data( '_veez_return_pin' );
+        } else {
+            if ( ! empty( $delivery_pin ) ) {
+                $order->update_meta_data( '_veez_pin', $delivery_pin );
+                $order->update_meta_data( '_veez_otp', $delivery_pin );
+            }
+            if ( ! empty( $pickup_pin ) ) {
+                $order->update_meta_data( '_veez_pickup_pin', $pickup_pin );
+            }
+            if ( ! empty( $return_pin ) ) {
+                $order->update_meta_data( '_veez_return_pin', $return_pin );
+            }
+        }
+        if ( ! empty( $params['packages'] ) && is_array( $params['packages'] ) ) {
+            $order->update_meta_data( '_veez_packages', wp_json_encode( $params['packages'] ) );
+        }
         $order->save();
 
         // Map driver info to note (sin exponer teléfono del repartidor)
@@ -166,8 +191,8 @@ class VeezDelivery_Webhook {
         $auto_complete = isset( $integration_settings['auto_complete_order'] ) ? $integration_settings['auto_complete_order'] : 'yes';
         $notify_admin  = isset( $integration_settings['notify_admin_on_delivery'] ) ? $integration_settings['notify_admin_on_delivery'] : 'yes';
 
-        // Trigger transition if delivered
-        if ( strtolower( $status ) === 'delivered' ) {
+        // Trigger transition if delivered / COMPLETE
+        if ( in_array( $normalized_status, array( 'COMPLETE', 'COMPLETED', 'DELIVERED' ), true ) || strtolower( $status ) === 'delivered' ) {
             if ( $auto_complete === 'yes' && ! $order->has_status( 'delivered' ) ) {
                 $order->update_status( 'delivered', __( 'Pedido entregado exitosamente por VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' ) );
             }

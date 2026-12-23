@@ -10,9 +10,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class VeezDelivery_API {
+    use VeezDelivery_API_Recipients_Trait;
 
     /**
-     * Hardcoded base API URL.
+     * Base API URL (overridable via `veezdelivery_api_base_url` filter).
      *
      * @var string
      */
@@ -30,6 +31,36 @@ class VeezDelivery_API {
      */
     public function __construct() {
         $this->logger = class_exists( 'WC_Logger' ) ? wc_get_logger() : null;
+        if ( function_exists( 'apply_filters' ) ) {
+            $filtered = apply_filters( 'veezdelivery_api_base_url', $this->api_url );
+            if ( is_string( $filtered ) && '' !== trim( $filtered ) ) {
+                $this->api_url = rtrim( trim( $filtered ), '/' );
+            }
+        }
+    }
+
+    /**
+     * Redacta secretos antes de registrar trazas en wp_options o WC_Logger.
+     *
+     * @param mixed $data Payload a sanitizar.
+     * @return mixed
+     */
+    private function redact_sensitive_payload( $data ) {
+        if ( ! is_array( $data ) ) {
+            return $data;
+        }
+        $sensitive = array( 'api_secret', 'api_key', 'test_api_key', 'authorization', 'password', 'secret' );
+        $clean     = array();
+        foreach ( $data as $k => $v ) {
+            if ( in_array( strtolower( (string) $k ), $sensitive, true ) ) {
+                $clean[ $k ] = '[REDACTED]';
+            } elseif ( is_array( $v ) ) {
+                $clean[ $k ] = $this->redact_sensitive_payload( $v );
+            } else {
+                $clean[ $k ] = $v;
+            }
+        }
+        return $clean;
     }
 
     /**
@@ -125,9 +156,16 @@ class VeezDelivery_API {
             $headers['X-Plugin-Version'] = $plugin_version;
         }
 
+        $api_secret = isset( $integration_settings['api_secret'] ) ? trim( $integration_settings['api_secret'] ) : '';
+        if ( ! empty( $api_secret ) ) {
+            $headers['X-API-Secret'] = $api_secret;
+        }
+
         if ( $is_test_mode ) {
             $headers['X-Test-Mode'] = 'true';
-            $body['test_mode'] = true;
+            if ( in_array( $method, array( 'POST', 'PUT', 'PATCH' ), true ) ) {
+                $body['test_mode'] = true;
+            }
         }
 
         $args = array(
@@ -144,7 +182,7 @@ class VeezDelivery_API {
             $args['body'] = wp_json_encode( $body );
         }
 
-        $this->log( sprintf( 'Sending %s request to URL: %s. Payload: %s', $method, $url, wp_json_encode( $body ) ), 'debug' );
+        $this->log( sprintf( 'Sending %s request to URL: %s. Payload: %s', $method, $url, wp_json_encode( $this->redact_sensitive_payload( $body ) ) ), 'debug' );
 
         $response = wp_remote_request( $url, $args );
 
@@ -679,6 +717,21 @@ class VeezDelivery_API {
 
             update_option( 'veezdelivery_warehouses_list', $warehouses, false );
             set_transient( 'veezdelivery_warehouses_cache', $warehouses, 12 * HOUR_IN_SECONDS );
+
+            if ( ! empty( $wh_response['organization'] ) || ! empty( $wh_response['country_rules'] ) ) {
+                $stored_org = get_option( 'veezdelivery_org_profile', array() );
+                if ( ! is_array( $stored_org ) ) {
+                    $stored_org = array();
+                }
+                if ( ! empty( $wh_response['organization'] ) && is_array( $wh_response['organization'] ) ) {
+                    $stored_org = array_merge( $stored_org, $wh_response['organization'] );
+                }
+                if ( ! empty( $wh_response['country_rules'] ) && is_array( $wh_response['country_rules'] ) ) {
+                    $stored_org['country_rules'] = $wh_response['country_rules'];
+                }
+                update_option( 'veezdelivery_org_profile', $stored_org, false );
+                set_transient( 'veezdelivery_org_profile_cache', $stored_org, 6 * HOUR_IN_SECONDS );
+            }
 
             $creds = self::get_active_credentials();
             update_option( 'veezdelivery_api_key_fingerprint', $creds['fingerprint'], false );

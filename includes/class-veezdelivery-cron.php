@@ -116,40 +116,68 @@ class VeezDelivery_Cron {
                 continue;
             }
 
-            $server_status = strtolower( $response['status'] );
-            $local_status  = strtolower( $order->get_meta( '_veez_delivery_status' ) );
+            $server_status = strtoupper( trim( (string) $response['status'] ) );
+            $local_status  = strtoupper( trim( (string) $order->get_meta( '_veez_delivery_status' ) ) );
 
-            // If status changed, update the order
-            if ( $server_status !== $local_status ) {
-                $driver_name  = isset( $response['driver_name'] ) ? $response['driver_name'] : '';
-                $driver_phone = isset( $response['driver_phone'] ) ? $response['driver_phone'] : '';
-                $tracking_url = isset( $response['tracking_url'] ) ? $response['tracking_url'] : '';
+            // If status changed or PINs arrived, update the order (sin exponer teléfono del repartidor)
+            $delivery_pin = ! empty( $response['pin'] ) ? sanitize_text_field( $response['pin'] ) : ( ! empty( $response['otp'] ) ? sanitize_text_field( $response['otp'] ) : '' );
+            $pickup_pin   = ! empty( $response['pickup_pin'] ) ? sanitize_text_field( $response['pickup_pin'] ) : '';
+            $return_pin   = ! empty( $response['return_pin'] ) ? sanitize_text_field( $response['return_pin'] ) : '';
+            $pin_changed  = ( ! empty( $delivery_pin ) && $delivery_pin !== $order->get_meta( '_veez_pin' ) )
+                || ( ! empty( $pickup_pin ) && $pickup_pin !== $order->get_meta( '_veez_pickup_pin' ) )
+                || ( ! empty( $return_pin ) && $return_pin !== $order->get_meta( '_veez_return_pin' ) );
+
+            if ( $server_status !== $local_status || $pin_changed ) {
+                $driver_name  = isset( $response['driver_name'] ) ? sanitize_text_field( $response['driver_name'] ) : '';
+                $tracking_url = isset( $response['tracking_url'] ) ? esc_url_raw( $response['tracking_url'] ) : '';
 
                 $order->update_meta_data( '_veez_delivery_status', $server_status );
                 if ( ! empty( $driver_name ) ) {
                     $order->update_meta_data( '_veez_driver_name', $driver_name );
                 }
-                if ( ! empty( $driver_phone ) ) {
-                    $order->update_meta_data( '_veez_driver_phone', $driver_phone );
-                }
                 if ( ! empty( $tracking_url ) ) {
                     $order->update_meta_data( '_veez_tracking_url', $tracking_url );
+                }
+                if ( ! empty( $response['failure_reason_code'] ) ) {
+                    $order->update_meta_data( '_veez_failure_reason_code', sanitize_text_field( $response['failure_reason_code'] ) );
+                }
+                if ( ! empty( $response['packages'] ) && is_array( $response['packages'] ) ) {
+                    $order->update_meta_data( '_veez_packages', wp_json_encode( $response['packages'] ) );
+                }
+
+                $terminal_statuses = array( 'COMPLETE', 'COMPLETED', 'DELIVERED', 'RETURNED_TO_SENDER', 'CANCELLED' );
+                if ( in_array( $server_status, $terminal_statuses, true ) ) {
+                    $order->delete_meta_data( '_veez_pin' );
+                    $order->delete_meta_data( '_veez_otp' );
+                    $order->delete_meta_data( '_veez_pickup_pin' );
+                    $order->delete_meta_data( '_veez_return_pin' );
+                } else {
+                    if ( ! empty( $delivery_pin ) ) {
+                        $order->update_meta_data( '_veez_pin', $delivery_pin );
+                        $order->update_meta_data( '_veez_otp', $delivery_pin );
+                    }
+                    if ( ! empty( $pickup_pin ) ) {
+                        $order->update_meta_data( '_veez_pickup_pin', $pickup_pin );
+                    }
+                    if ( ! empty( $return_pin ) ) {
+                        $order->update_meta_data( '_veez_return_pin', $return_pin );
+                    }
                 }
                 $order->save();
 
                 /* translators: %s: uppercase delivery status string */
-                $note = sprintf( __( 'VeezDelivery Cron: Sincronizado estado a [%s].', 'veezdelivery-shipping-for-woocommerce' ), strtoupper( $server_status ) );
+                $note = sprintf( __( 'VeezDelivery Cron: Sincronizado estado a [%s].', 'veezdelivery-shipping-for-woocommerce' ), $server_status );
                 if ( ! empty( $driver_name ) ) {
-                    /* translators: 1: driver name, 2: driver phone */
-                    $note .= sprintf( __( ' Chofer: %1$s (%2$s).', 'veezdelivery-shipping-for-woocommerce' ), $driver_name, $driver_phone );
+                    /* translators: %s: driver name */
+                    $note .= sprintf( __( ' Repartidor: %s.', 'veezdelivery-shipping-for-woocommerce' ), $driver_name );
                 }
                 $order->add_order_note( $note );
 
-                // Auto-complete order if delivered
+                // Auto-complete order if delivered / COMPLETE
                 $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
                 $auto_complete = isset( $integration_settings['auto_complete_order'] ) ? $integration_settings['auto_complete_order'] : 'yes';
 
-                if ( $server_status === 'delivered' && $auto_complete === 'yes' && ! $order->has_status( 'delivered' ) ) {
+                if ( in_array( $server_status, array( 'COMPLETE', 'COMPLETED', 'DELIVERED' ), true ) && $auto_complete === 'yes' && ! $order->has_status( 'delivered' ) ) {
                     $order->update_status( 'delivered', __( 'Pedido entregado mediante conciliación de cron VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' ) );
                 }
             }

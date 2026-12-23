@@ -117,37 +117,64 @@ class VeezDelivery_Order_Dispatcher {
             return;
         }
 
-        // Compile dropoff address
-        $shipping_address = $order->get_formatted_shipping_address();
-        if ( empty( $shipping_address ) ) {
-            $shipping_address = $order->get_formatted_billing_address();
+        // Compile clean geocodable dropoff address (sin HTML <br/> ni nombre del cliente)
+        $dest_country = $order->get_shipping_country() ?: $order->get_billing_country();
+        $dest_state   = $order->get_shipping_state() ?: $order->get_billing_state();
+        $state_name   = $dest_state;
+        if ( ! empty( $dest_state ) && ! empty( $dest_country ) && function_exists( 'WC' ) && WC()->countries ) {
+            $states = WC()->countries->get_states( $dest_country );
+            if ( is_array( $states ) && isset( $states[ $dest_state ] ) ) {
+                $state_name = $states[ $dest_state ];
+            }
         }
+        $addr_1           = $order->get_shipping_address_1() ?: $order->get_billing_address_1();
+        $addr_2           = $order->get_shipping_address_2() ?: $order->get_billing_address_2();
+        $dest_city        = $order->get_shipping_city() ?: $order->get_billing_city();
+        $dest_postcode    = $order->get_shipping_postcode() ?: $order->get_billing_postcode();
+        $shipping_address = implode( ', ', array_filter( array( $addr_1, $addr_2, $dest_city, $state_name, $dest_postcode, $dest_country ) ) );
 
         // Customer Name
-        $customer_name = $order->get_shipping_first_name() . ' ' . $order->get_shipping_last_name();
-        if ( trim( $customer_name ) === '' ) {
-            $customer_name = $order->get_billing_first_name() . ' ' . $order->get_billing_last_name();
+        $customer_name = trim( $order->get_shipping_first_name() . ' ' . $order->get_shipping_last_name() );
+        if ( '' === $customer_name ) {
+            $customer_name = trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() );
         }
 
-        $customer_phone = $order->get_billing_phone();
+        $active_country = class_exists( 'VeezDelivery_Country_Rules' )
+            ? VeezDelivery_Country_Rules::get_active_country_code()
+            : ( $dest_country ?: 'CL' );
+        $raw_phone      = $order->get_shipping_phone() ?: $order->get_billing_phone();
+        $customer_phone = class_exists( 'VeezDelivery_Country_Rules' )
+            ? VeezDelivery_Country_Rules::normalize_phone( $raw_phone, $active_country )
+            : $raw_phone;
         $customer_email = $order->get_billing_email();
 
-        // Get custom Billing RUT
-        $customer_rut = $order->get_meta( '_billing_rut' );
-        if ( empty( $customer_rut ) ) {
-            $customer_rut = $order->get_meta( 'billing_rut' );
-        }
-        if ( empty( $customer_rut ) ) {
-            $customer_rut = $order->get_meta( 'veezdelivery/billing-rut' );
+        // Get customer tax ID / RUT across multi-country meta keys
+        $tax_meta_keys = array(
+            '_billing_tax_id', 'billing_tax_id', '_billing_rut', 'billing_rut',
+            'veezdelivery/billing-rut', '_billing_dni', 'billing_dni',
+            '_billing_ruc', 'billing_ruc', '_billing_cuit', 'billing_cuit',
+            '_billing_rfc', 'billing_rfc', '_billing_cpf', 'billing_cpf',
+            '_billing_nit', 'billing_nit'
+        );
+        $customer_rut = '';
+        foreach ( $tax_meta_keys as $meta_key ) {
+            $candidate = $order->get_meta( $meta_key );
+            if ( ! empty( $candidate ) ) {
+                $customer_rut = $candidate;
+                break;
+            }
         }
 
-        // Compile line items & weight
+        // Compile line items & weight normalized to KG
         $line_items   = array();
         $total_weight = 0;
         foreach ( $order->get_items() as $item ) {
-            $product = $item->get_product();
-            $weight  = $product ? floatval( $product->get_weight() ?: 0 ) : 0;
-            $qty     = $item->get_quantity();
+            $product    = $item->get_product();
+            $raw_weight = $product ? floatval( $product->get_weight() ?: 0 ) : 0;
+            $weight     = ( $raw_weight > 0 && function_exists( 'wc_get_weight' ) )
+                ? floatval( wc_get_weight( $raw_weight, 'kg' ) )
+                : $raw_weight;
+            $qty        = $item->get_quantity();
             $total_weight += ( $weight * $qty );
 
             $line_items[] = array(
@@ -245,34 +272,41 @@ class VeezDelivery_Order_Dispatcher {
             }
         }
 
-        $api_secret = isset( $integration_settings['api_secret'] ) ? trim( $integration_settings['api_secret'] ) : '';
+        $auto_save_recipients = isset( $integration_settings['auto_save_recipients'] ) && 'yes' === $integration_settings['auto_save_recipients'];
+        $total_pieces         = max( 1, intval( $order->get_meta( '_veez_total_pieces' ) ?: 1 ) );
 
         $payload = array(
-            'ecommerce_order_id' => strval( $order_id ),
-            'source'             => 'woocommerce',
-            'customer_name'      => $customer_name,
-            'customer_phone'     => $customer_phone,
-            'customer_email'     => $customer_email,
-            'customer_rut'       => ! empty( $customer_rut ) ? $customer_rut : null,
-            'pickup_address'     => ! empty( $origin_address ) ? $origin_address : null,
-            'pickup_lat'         => ! empty( $pickup_lat ) ? $pickup_lat : null,
-            'pickup_lng'         => ! empty( $pickup_lng ) ? $pickup_lng : null,
-            'pickup_coords'      => ( ! empty( $pickup_lat ) && ! empty( $pickup_lng ) ) ? array(
+            'id'                  => intval( $order_id ),
+            'order_id'            => strval( $order_id ),
+            'ecommerce_order_id'  => strval( $order_id ),
+            'source'              => 'woocommerce',
+            'customer_name'       => $customer_name,
+            'customer_phone'      => $customer_phone,
+            'customer_email'      => $customer_email,
+            'customer_rut'        => ! empty( $customer_rut ) ? $customer_rut : null,
+            'customer_tax_id'     => ! empty( $customer_rut ) ? $customer_rut : null,
+            'save_recipient'      => $auto_save_recipients,
+            'pickup_address'      => ! empty( $origin_address ) ? $origin_address : null,
+            'pickup_lat'          => ! empty( $pickup_lat ) ? $pickup_lat : null,
+            'pickup_lng'          => ! empty( $pickup_lng ) ? $pickup_lng : null,
+            'pickup_coords'       => ( ! empty( $pickup_lat ) && ! empty( $pickup_lng ) ) ? array(
                 'lat' => $pickup_lat,
                 'lng' => $pickup_lng,
             ) : null,
-            'warehouse_id'       => ! empty( $warehouse_id ) ? $warehouse_id : null,
-            'dropoff_address'    => $shipping_address,
-            'order_notes'        => 'Pedido WooCommerce #' . $order_id . ( $order->get_customer_note() ? ' | Nota: ' . $order->get_customer_note() : '' ),
-            'order_total'        => floatval( $order->get_total() ),
-            'payment_mode'       => $order->get_payment_method() === 'cod' ? 'cash_on_delivery' : 'prepaid',
-            'selected_rate_id'   => $selected_rate_id,
-            'total_weight_kg'    => $total_weight,
-            'line_items'         => $line_items,
-            'test_mode'          => ( $test_mode === 'yes' ),
-            'dispatch_mode'      => 'immediate',
-            'webhook_url'        => function_exists( 'get_rest_url' ) ? get_rest_url( null, 'veezdelivery/v1/order-status' ) : null,
-            'api_secret'         => ! empty( $api_secret ) ? $api_secret : null,
+            'warehouse_id'        => ! empty( $warehouse_id ) ? $warehouse_id : null,
+            'dropoff_address'     => $shipping_address,
+            'dropoff_unit_number' => $addr_2,
+            'unit_number'         => $addr_2,
+            'order_notes'         => 'Pedido WooCommerce #' . $order_id . ( $order->get_customer_note() ? ' | Nota: ' . $order->get_customer_note() : '' ),
+            'order_total'         => floatval( $order->get_total() ),
+            'payment_mode'        => $order->get_payment_method() === 'cod' ? 'cash_on_delivery' : 'prepaid',
+            'selected_rate_id'    => $selected_rate_id,
+            'total_weight_kg'     => $total_weight,
+            'total_pieces'        => $total_pieces,
+            'line_items'          => $line_items,
+            'test_mode'           => ( $test_mode === 'yes' ),
+            'dispatch_mode'       => 'immediate',
+            'webhook_url'         => function_exists( 'get_rest_url' ) ? get_rest_url( null, 'veezdelivery/v1/order-status' ) : null,
         );
 
         $api_client->log( sprintf( 'Triggering auto-dispatch for Order #%d...', $order_id ), 'info' );
@@ -284,15 +318,21 @@ class VeezDelivery_Order_Dispatcher {
                 $is_test_resp = ! empty( $response['is_test'] ) || ( $test_mode === 'yes' );
                 $test_tag     = $is_test_resp ? '🧪 [MODO PRUEBAS] ' : '📦 ';
 
-                $pin_code     = $response['pin'] ?? $response['delivery_pin'] ?? $response['otp'] ?? '';
-                $tracking_link = $response['tracking_url'] ?? ( 'https://rastreo.veez.cl/track/' . $response['booking_id'] );
+                $pin_code      = $response['pin'] ?? $response['delivery_pin'] ?? $response['otp'] ?? '';
+                $tracking_link = $response['tracking_url'] ?? ( 'https://rastreo.veez.cl/track/' . ( $response['reference'] ?? $response['booking_id'] ) );
 
                 $order->update_meta_data( '_veez_dispatched', 'yes' );
                 $order->update_meta_data( '_veez_booking_id', $response['booking_id'] );
                 $order->update_meta_data( '_veez_pin', $pin_code );
                 $order->update_meta_data( '_veez_otp', $pin_code );
+                if ( ! empty( $response['org_id'] ) ) {
+                    $order->update_meta_data( '_veez_org_id', sanitize_text_field( $response['org_id'] ) );
+                }
+                if ( ! empty( $response['packages'] ) && is_array( $response['packages'] ) ) {
+                    $order->update_meta_data( '_veez_packages', wp_json_encode( $response['packages'] ) );
+                }
                 $order->update_meta_data( '_veez_is_test', $is_test_resp ? 'yes' : 'no' );
-                $order->update_meta_data( '_veez_delivery_status', 'pending' );
+                $order->update_meta_data( '_veez_delivery_status', strtoupper( $response['status'] ?? 'NEW' ) );
                 $order->update_meta_data( '_veez_tracking_url', $tracking_link );
 
                 $note = $test_tag . sprintf(
