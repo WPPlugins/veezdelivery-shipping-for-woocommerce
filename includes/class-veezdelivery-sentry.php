@@ -569,13 +569,13 @@ class VeezDelivery_Sentry {
 	}
 
 	private static function get_release() {
-		return 'veezdelivery-woocommerce@' . ( defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '2.3.1' );
+		return 'veezdelivery-woocommerce@' . ( defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '2.3.2' );
 	}
 
 	private static function get_sdk_meta() {
 		return array(
 			'name'    => 'veezdelivery.wp.sentry',
-			'version' => defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '2.3.1',
+			'version' => defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '2.3.2',
 		);
 	}
 
@@ -667,7 +667,7 @@ class VeezDelivery_Sentry {
 				'sslverify' => true,
 				'headers'   => array(
 					'Content-Type'  => 'application/x-sentry-envelope',
-					'X-Sentry-Auth' => sprintf( 'Sentry sentry_version=7, sentry_key=%s, sentry_client=veezdelivery-wp/%s', $parsed['user'], defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '2.3.1' ),
+					'X-Sentry-Auth' => sprintf( 'Sentry sentry_version=7, sentry_key=%s, sentry_client=veezdelivery-wp/%s', $parsed['user'], defined( 'VEEZDELIVERY_VERSION' ) ? VEEZDELIVERY_VERSION : '2.3.2' ),
 				),
 				'body'      => implode( "\n", $lines ),
 			)

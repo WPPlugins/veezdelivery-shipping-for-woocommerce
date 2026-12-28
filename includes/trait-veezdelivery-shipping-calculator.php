@@ -205,8 +205,9 @@ trait VeezDelivery_Shipping_Calculator_Trait {
                 continue;
             }
 
-            // Filtrar vehículos permitidos para esta zona si se seleccionaron
-            if (!empty($normalized_allowed)) {
+            // Filtrar vehículos permitidos para esta zona si se seleccionaron (preservando opción Veez Plus elegible)
+            $is_veez_plus = !empty($rate['veez_plus_eligible']) || strtolower(strval($rate['id'] ?? '')) === 'veez_plus';
+            if (!empty($normalized_allowed) && !$is_veez_plus) {
                 $rate_key = strtolower(strval($rate['id'] ?? ''));
                 if (!in_array($rate_key, $normalized_allowed, true)) {
                     continue;
@@ -228,10 +229,11 @@ trait VeezDelivery_Shipping_Calculator_Trait {
                 'label'     => $rate_label,
                 'cost'      => $rate_cost,
                 'meta_data' => array(
-                    'rate_id'           => $rate['id'],
-                    'estimated_minutes' => $rate['estimated_minutes'] ?? null,
-                    'distance_km'       => $rate['distance_km'] ?? null,
-                    'is_test'           => ($this->test_mode === 'yes')
+                    'rate_id'            => $rate['id'],
+                    'veez_plus_eligible' => $is_veez_plus,
+                    'estimated_minutes'  => $rate['estimated_minutes'] ?? null,
+                    'distance_km'        => $rate['distance_km'] ?? null,
+                    'is_test'            => ($this->test_mode === 'yes')
                 ),
             ));
         }

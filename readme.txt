@@ -8,7 +8,7 @@ Requires PHP: 7.4
 Requires Plugins: woocommerce
 WC requires at least: 5.0
 WC tested up to: 9.3
-Stable tag: 2.3.1
+Stable tag: 2.3.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -74,7 +74,7 @@ De forma estrictamente opcional (desactivado por defecto), el administrador pued
 1. Sube la carpeta `veezdelivery-shipping-for-woocommerce` al directorio `/wp-content/plugins/` de tu sitio WordPress, o instala directamente el archivo `.zip` desde **Plugins** > **Añadir nuevo** > **Subir plugin**.
 2. Activa el plugin a través del menú **Plugins** en WordPress.
 3. Ve a **WooCommerce** > **Ajustes** > **Integración** > **VeezDelivery**.
-4. Introduce tu clave API de Producción y/o Sandbox obtenida desde el panel de comercio de Veez / VeezDelivery (https://veez.cl).
+4. Introduce tu **API Key pública global** (`vz_acc_...`) y el **API Secret único** de esta conexión (`vz_sec_live_...` para producción o `vz_sec_test_...` para pruebas) obtenidos desde el panel de comercio de Veez / VeezDelivery (https://veez.cl). *(También compatible temporalmente con claves legado `vz_live_...` / `vz_test_...`.)*
 5. Dirígete a **WooCommerce** > **Ajustes** > **Envío** > **Zonas de envío**, añade o edita una zona e incorpora el método de envío **VeezDelivery – Envíos Express**.
 6. Selecciona la bodega física de despacho correspondiente y guarda los cambios.
 
@@ -90,7 +90,7 @@ Puedes encontrar el plugin buscando **veez**, **veez delivery** o **veezdelivery
 Sí, 100%. El plugin incluye los archivos de traducción oficiales compilados `languages/veezdelivery-shipping-for-woocommerce-es_CL.mo` y `veezdelivery-shipping-for-woocommerce-es_CL.po`. Al instalar el plugin en cualquier tienda WooCommerce configurada en Español de Chile (`es_CL`), toda la interfaz de administración, ajustes de bodega, estados de despacho, notas de pedido y campos de checkout se mostrarán automáticamente en español chileno.
 
 = ¿Cómo obtengo mis credenciales de API de Veez? =
-Puedes generar tus claves API (Producción y Sandbox) directamente desde tu panel de comercio en https://veez.cl en la sección de integraciones y desarrolladores.
+Puedes generar tu clave API pública global (`vz_acc_...`) y un API Secret único por conexión (`vz_sec_live_...` o `vz_sec_test_...`) directamente desde tu panel de comercio en https://veez.cl en la sección de integraciones y desarrolladores.
 
 = ¿Cómo se calculan las tarifas en tiempo real? =
 Al momento en que el cliente ingresa su dirección en el checkout, el plugin envía el peso de los productos y la distancia desde tu bodega de despacho a los servidores de Veez, devolviendo de inmediato las opciones de transporte disponibles y su costo exacto.
@@ -115,6 +115,11 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 4. Interfaz de seguimiento para el cliente con enlace al mapa GPS en vivo y Código PIN de Entrega.
 
 == Changelog ==
+
+= 2.3.2 =
+* Modelo unificado de credenciales: Soporte completo para clave API pública global (`vz_acc_...`) + API Secret único por conexión (`vz_sec_live_...` / `vz_sec_test_...`), manteniendo compatibilidad temporal con claves legado (`vz_live_...` / `vz_test_...`).
+* Seguridad en webhooks y sincronización: Verificación HMAC-SHA256 (`X-Veez-Signature`) en tiempo constante (con respaldo Bearer excluyendo siempre claves públicas `vz_acc_*`), exclusión de todos los estados terminales en WP-Cron y etiquetas alineadas en ajustes.
+* Resiliencia y compatibilidad HTTP/1.1: Actualización del cliente API a HTTP/1.1, reintento automático único en peticiones `GET` idempotentes ante errores 5xx transitorios de infraestructura y parseo de mensajes de error de nivel superior devueltos por el gateway.
 
 = 2.3.1 =
 * Motor `checksumAlgorithm` 100% dinámico sin países hardcodeados: Validación y formateo de documentos personales y empresariales guiados íntegramente por el bloque `country_rules` sincronizado desde la organización en VeezDelivery, junto con soporte de clases de envío (`shipping_classes`) y tarifas elegibles (`eligible`).
@@ -180,6 +185,9 @@ Al activar el Modo Test en los ajustes de integración, el plugin utiliza la API
 * Lanzamiento inicial público con cálculo de tarifas en tiempo real, despacho automático y webhooks bidireccionales.
 
 == Upgrade Notice ==
+
+= 2.3.2 =
+* Mejora de estabilidad con cliente HTTP/1.1, reintento automático único para lecturas GET ante 5xx transitorios y mejor diagnóstico de mensajes de error de la API.
 
 = 2.3.1 =
 * Motor matemático `checksumAlgorithm` 100% dinámico sin países fijos, soporte de clases de envío (`shipping_classes`) y tarifas elegibles (`eligible`).

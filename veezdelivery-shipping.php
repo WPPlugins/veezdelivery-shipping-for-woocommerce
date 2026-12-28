@@ -3,7 +3,7 @@
  * Plugin Name: VeezDelivery – Envíos y Despachos para WooCommerce
  * Plugin URI: https://veez.cl/integraciones/woocommerce
  * Description: Veez (Veez Delivery / VeezDelivery): Envíos y despachos express multi-país con cálculo de tarifas en tiempo real, validación fiscal automática por país, despacho automático y seguimiento GPS para WooCommerce.
- * Version: 2.3.1
+ * Version: 2.3.2
  * Author: VeezDelivery
  * Author URI: https://veez.cl
  * Text Domain: veezdelivery-shipping-for-woocommerce
@@ -47,7 +47,7 @@ if ( defined( 'VEEZDELIVERY_VERSION' ) ) {
     return;
 }
 
-define( 'VEEZDELIVERY_VERSION', '2.3.1' );
+define( 'VEEZDELIVERY_VERSION', '2.3.2' );
 if ( ! defined( 'VEEZDELIVERY_PLUGIN_DIR' ) ) {
     define( 'VEEZDELIVERY_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 }

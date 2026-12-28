@@ -181,7 +181,7 @@ class VeezDelivery_Checkout {
                 'veezdelivery-checkout-rut-val',
                 VEEZ_PLUGIN_URL . 'assets/js/checkout.js',
                 array(),
-                defined( 'VEEZ_VERSION' ) ? VEEZ_VERSION : '2.3.1',
+                defined( 'VEEZ_VERSION' ) ? VEEZ_VERSION : '2.3.2',
                 true
             );
             $rule = class_exists( 'VeezDelivery_Country_Rules' )

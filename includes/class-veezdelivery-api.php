@@ -105,29 +105,16 @@ class VeezDelivery_API {
      * @return array|WP_Error  Decoded JSON response or WP_Error.
      */
     public function request( $endpoint, $method = 'POST', $body = array() ) {
-        $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
-        
-        $is_test_mode = isset( $integration_settings['test_mode'] ) && $integration_settings['test_mode'] === 'yes';
-        
-        $api_key = '';
-        if ( $is_test_mode ) {
-            $api_key = isset( $integration_settings['test_api_key'] ) ? trim( $integration_settings['test_api_key'] ) : '';
-        } else {
-            $api_key = isset( $integration_settings['api_key'] ) ? trim( $integration_settings['api_key'] ) : '';
-        }
-
-        // If the main key is still in the shipping method settings, fetch it as fallback
-        if ( empty( $api_key ) ) {
-            $shipping_settings = get_option( 'woocommerce_veezdelivery_shipping_settings', array() );
-            if ( $is_test_mode ) {
-                $api_key = isset( $shipping_settings['test_api_key'] ) ? trim( $shipping_settings['test_api_key'] ) : '';
-            } else {
-                $api_key = isset( $shipping_settings['api_key'] ) ? trim( $shipping_settings['api_key'] ) : '';
-            }
-        }
+        $creds        = self::get_active_credentials();
+        $is_test_mode = $creds['is_test_mode'];
+        $api_key      = $creds['api_key'];
+        $api_secret   = $creds['api_secret'];
 
         if ( empty( $api_key ) ) {
             return new WP_Error( 'missing_api_key', __( 'No se ha configurado la API Key. Por favor verifica los ajustes de integración de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' ) );
+        }
+        if ( 0 === strpos( $api_key, 'vz_acc_' ) && empty( $api_secret ) ) {
+            return new WP_Error( 'missing_api_secret', __( 'Las claves globales vz_acc_... requieren configurar la Clave Secreta (API Secret) de esta conexión.', 'veezdelivery-shipping-for-woocommerce' ) );
         }
 
         $url = rtrim( $this->api_url, '/' ) . '/' . ltrim( $endpoint, '/' );
@@ -156,7 +143,6 @@ class VeezDelivery_API {
             $headers['X-Plugin-Version'] = $plugin_version;
         }
 
-        $api_secret = isset( $integration_settings['api_secret'] ) ? trim( $integration_settings['api_secret'] ) : '';
         if ( ! empty( $api_secret ) ) {
             $headers['X-API-Secret'] = $api_secret;
         }
@@ -168,30 +154,58 @@ class VeezDelivery_API {
             }
         }
 
+        $method_upper = strtoupper( (string) $method );
+
         $args = array(
-            'method'      => $method,
+            'method'      => $method_upper,
             'headers'     => $headers,
             'timeout'     => 15,
             'redirection' => 5,
-            'httpversion' => '1.0',
+            'httpversion' => '1.1',
             'blocking'    => true,
             'sslverify'   => true,
         );
 
-        if ( ! empty( $body ) && in_array( $method, array( 'POST', 'PUT', 'PATCH' ), true ) ) {
+        if ( ! empty( $body ) && in_array( $method_upper, array( 'POST', 'PUT', 'PATCH' ), true ) ) {
             $args['body'] = wp_json_encode( $body );
         }
 
-        $this->log( sprintf( 'Sending %s request to URL: %s. Payload: %s', $method, $url, wp_json_encode( $this->redact_sensitive_payload( $body ) ) ), 'debug' );
+        $this->log( sprintf( 'Sending %s request to URL: %s. Payload: %s', $method_upper, $url, wp_json_encode( $this->redact_sensitive_payload( $body ) ) ), 'debug' );
 
-        $response = wp_remote_request( $url, $args );
+        $max_attempts = ( 'GET' === $method_upper ) ? 2 : 1;
+        $response     = null;
+        $response_code = 0;
+        $response_body = '';
+
+        for ( $attempt = 1; $attempt <= $max_attempts; $attempt++ ) {
+            $response = wp_remote_request( $url, $args );
+
+            if ( is_wp_error( $response ) ) {
+                break;
+            }
+
+            $response_code = (int) wp_remote_retrieve_response_code( $response );
+            $response_body = (string) wp_remote_retrieve_body( $response );
+
+            if ( $attempt < $max_attempts && in_array( $response_code, array( 500, 502, 503, 504 ), true ) ) {
+                $decoded_retry = json_decode( $response_body, true );
+                $has_domain_error = is_array( $decoded_retry ) && isset( $decoded_retry['error']['code'] );
+                if ( ! $has_domain_error ) {
+                    $this->log( sprintf( 'Transient HTTP %d on GET %s (attempt %d/%d); retrying once...', $response_code, $endpoint, $attempt, $max_attempts ), 'warning' );
+                    usleep( 350000 );
+                    continue;
+                }
+            }
+
+            break;
+        }
 
         if ( is_wp_error( $response ) ) {
             $this->log( 'HTTP Request failed: ' . $response->get_error_message(), 'error' );
             if ( class_exists( 'VeezDelivery_Sentry' ) ) {
                 $tx_tags = array(
                     'endpoint'  => $endpoint,
-                    'method'    => $method,
+                    'method'    => $method_upper,
                     'test_mode' => $is_test_mode ? 'true' : 'false',
                 );
                 VeezDelivery_Sentry::capture_message(
@@ -210,14 +224,17 @@ class VeezDelivery_API {
             return $response;
         }
 
-        $response_code = wp_remote_retrieve_response_code( $response );
-        $response_body = wp_remote_retrieve_body( $response );
-
         $this->log( sprintf( 'Received HTTP Response %d. Body: %s', $response_code, $response_body ), 'debug' );
 
         if ( $response_code < 200 || $response_code >= 300 ) {
             $error_data = json_decode( $response_body, true );
-            $error_msg  = isset( $error_data['error']['message'] ) ? $error_data['error']['message'] : __( 'Error en el servidor de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' );
+            if ( is_array( $error_data ) && ! empty( $error_data['error']['message'] ) ) {
+                $error_msg = (string) $error_data['error']['message'];
+            } elseif ( is_array( $error_data ) && ! empty( $error_data['message'] ) ) {
+                $error_msg = (string) $error_data['message'];
+            } else {
+                $error_msg = __( 'Error en el servidor de VeezDelivery.', 'veezdelivery-shipping-for-woocommerce' );
+            }
             if ( class_exists( 'VeezDelivery_Sentry' ) ) {
                 $err_tags = array(
                     'endpoint'    => $endpoint,
@@ -353,7 +370,10 @@ class VeezDelivery_API {
     /**
      * Retrieve the currently active API credentials and deterministic fingerprint.
      *
-     * @return array{is_test_mode: bool, api_key: string, fingerprint: string}
+     * Supports the unified global key model (vz_acc_... + vz_sec_live_.../vz_sec_test_...)
+     * as well as legacy keys (vz_live_.../vz_test_...).
+     *
+     * @return array{is_test_mode: bool, api_key: string, api_secret: string, fingerprint: string}
      */
     public static function get_active_credentials() {
         $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
@@ -362,9 +382,16 @@ class VeezDelivery_API {
         }
 
         $is_test_mode = isset( $integration_settings['test_mode'] ) && 'yes' === $integration_settings['test_mode'];
+        $api_secret   = isset( $integration_settings['api_secret'] ) ? trim( (string) $integration_settings['api_secret'] ) : '';
 
         if ( $is_test_mode ) {
             $api_key = isset( $integration_settings['test_api_key'] ) ? trim( (string) $integration_settings['test_api_key'] ) : '';
+            if ( empty( $api_key ) ) {
+                $primary_key = isset( $integration_settings['api_key'] ) ? trim( (string) $integration_settings['api_key'] ) : '';
+                if ( ! empty( $primary_key ) && ( 0 === strpos( $primary_key, 'vz_acc_' ) || 0 === strpos( $api_secret, 'vz_sec_test_' ) ) ) {
+                    $api_key = $primary_key;
+                }
+            }
         } else {
             $api_key = isset( $integration_settings['api_key'] ) ? trim( (string) $integration_settings['api_key'] ) : '';
         }
@@ -375,6 +402,12 @@ class VeezDelivery_API {
             if ( is_array( $shipping_settings ) ) {
                 if ( $is_test_mode ) {
                     $api_key = isset( $shipping_settings['test_api_key'] ) ? trim( (string) $shipping_settings['test_api_key'] ) : '';
+                    if ( empty( $api_key ) ) {
+                        $legacy_primary = isset( $shipping_settings['api_key'] ) ? trim( (string) $shipping_settings['api_key'] ) : '';
+                        if ( ! empty( $legacy_primary ) && ( 0 === strpos( $legacy_primary, 'vz_acc_' ) || 0 === strpos( $api_secret, 'vz_sec_test_' ) ) ) {
+                            $api_key = $legacy_primary;
+                        }
+                    }
                 } else {
                     $api_key = isset( $shipping_settings['api_key'] ) ? trim( (string) $shipping_settings['api_key'] ) : '';
                 }
@@ -383,11 +416,12 @@ class VeezDelivery_API {
 
         $fingerprint = empty( $api_key )
             ? ''
-            : hash( 'sha256', ( $is_test_mode ? 'test:' : 'live:' ) . $api_key );
+            : hash( 'sha256', ( $is_test_mode ? 'test:' : 'live:' ) . $api_key . ':' . $api_secret );
 
         return array(
             'is_test_mode' => $is_test_mode,
             'api_key'      => $api_key,
+            'api_secret'   => $api_secret,
             'fingerprint'  => $fingerprint,
         );
     }

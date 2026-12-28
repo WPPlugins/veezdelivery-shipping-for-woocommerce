@@ -40,13 +40,12 @@ class VeezDelivery_Integration extends WC_Integration {
 
         $saved = parent::process_admin_options();
 
-        $is_test_mode = 'yes' === $this->get_option( 'test_mode', 'no' );
-        $active_key   = $is_test_mode
-            ? trim( (string) $this->get_option( 'test_api_key', '' ) )
-            : trim( (string) $this->get_option( 'api_key', '' ) );
-
-        $new_fp    = empty( $active_key ) ? '' : hash( 'sha256', ( $is_test_mode ? 'test:' : 'live:' ) . $active_key );
-        $stored_fp = get_option( 'veezdelivery_api_key_fingerprint', false );
+        $active_creds = class_exists( 'VeezDelivery_API' )
+            ? VeezDelivery_API::get_active_credentials()
+            : array( 'api_key' => '', 'fingerprint' => '' );
+        $active_key   = $active_creds['api_key'];
+        $new_fp       = $active_creds['fingerprint'];
+        $stored_fp    = get_option( 'veezdelivery_api_key_fingerprint', false );
 
         $credentials_changed = ( $previous_fp !== $new_fp ) || ( false !== $stored_fp && (string) $stored_fp !== $new_fp );
 
@@ -177,23 +176,23 @@ class VeezDelivery_Integration extends WC_Integration {
                 'desc_tip'    => false,
             ),
             'api_key' => array(
-                'title'       => __( 'API Key Producción (Live)', 'veezdelivery-shipping-for-woocommerce' ),
+                'title'       => __( 'API Key global / Producción', 'veezdelivery-shipping-for-woocommerce' ),
                 'type'        => 'password',
-                'description' => __( 'Clave de producción obtenida en tu panel (empieza con vz_live_...).', 'veezdelivery-shipping-for-woocommerce' ),
+                'description' => __( 'Clave pública global de tu cuenta u organización (empieza con vz_acc_...). También compatible con claves legado vz_live_....', 'veezdelivery-shipping-for-woocommerce' ),
                 'default'     => '',
                 'desc_tip'    => true,
             ),
             'api_secret' => array(
-                'title'       => __( 'Clave Secreta (API Secret)', 'veezdelivery-shipping-for-woocommerce' ),
+                'title'       => __( 'Clave secreta (API Secret)', 'veezdelivery-shipping-for-woocommerce' ),
                 'type'        => 'password',
-                'description' => __( 'Clave secreta para validación criptográfica y autenticación de webhooks (empieza con vz_sec_...).', 'veezdelivery-shipping-for-woocommerce' ),
+                'description' => __( 'Clave secreta única de esta conexión para autenticar llamadas y webhooks (empieza con vz_sec_live_... o vz_sec_test_...).', 'veezdelivery-shipping-for-woocommerce' ),
                 'default'     => '',
                 'desc_tip'    => true,
             ),
             'test_api_key' => array(
-                'title'       => __( 'API Key Sandbox (Test)', 'veezdelivery-shipping-for-woocommerce' ),
+                'title'       => __( 'API Key Sandbox (legado)', 'veezdelivery-shipping-for-woocommerce' ),
                 'type'        => 'password',
-                'description' => __( 'Clave de pruebas obtenida en tu panel (empieza con vz_test_...). Se utiliza automáticamente cuando el Modo Test está activo.', 'veezdelivery-shipping-for-woocommerce' ),
+                'description' => __( 'Opcional (solo para claves legado vz_test_...). Con la clave global vz_acc_..., usa el API Secret vz_sec_test_... de tu conexión de pruebas.', 'veezdelivery-shipping-for-woocommerce' ),
                 'default'     => '',
                 'desc_tip'    => true,
             ),
@@ -338,7 +337,7 @@ class VeezDelivery_Integration extends WC_Integration {
         $orders = wc_get_orders( array( 'limit' => 100, 'orderby' => 'date', 'order' => 'DESC' ) );
         $items  = array();
         $seen   = array();
-        $cc     = class_exists( 'VeezDelivery_Country_Rules' ) ? VeezDelivery_Country_Rules::get_active_country_code() : 'CL';
+        $cc     = class_exists( 'VeezDelivery_Country_Rules' ) ? VeezDelivery_Country_Rules::get_active_country_code() : '';
 
         foreach ( $orders as $order ) {
             $tax_id = $order->get_meta( '_billing_tax_id' ) ?: $order->get_meta( '_billing_rut' ) ?: $order->get_meta( 'billing_rut' );

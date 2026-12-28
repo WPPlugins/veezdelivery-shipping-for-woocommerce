@@ -81,8 +81,8 @@ class VeezDelivery_Cron {
                     'relation' => 'OR',
                     array(
                         'key'     => '_veez_delivery_status',
-                        'value'   => 'delivered',
-                        'compare' => '!=',
+                        'value'   => array( 'delivered', 'DELIVERED', 'COMPLETE', 'COMPLETED', 'RETURNED_TO_SENDER', 'CANCELLED' ),
+                        'compare' => 'NOT IN',
                     ),
                     array(
                         'key'     => '_veez_delivery_status',

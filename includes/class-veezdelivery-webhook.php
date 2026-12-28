@@ -30,40 +30,73 @@ class VeezDelivery_Webhook {
     }
 
     /**
-     * Verify authenticity of webhook requests.
-     * Checks if the incoming Bearer token matches api_secret or api_key.
+     * Collect valid webhook secrets (never accepting a public global vz_acc_* key).
+     *
+     * @return string[]
+     */
+    private function collect_valid_secrets() {
+        $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
+        if ( ! is_array( $integration_settings ) ) {
+            return array();
+        }
+        $secrets    = array();
+        $api_secret = isset( $integration_settings['api_secret'] ) ? trim( (string) $integration_settings['api_secret'] ) : '';
+        $api_key    = isset( $integration_settings['api_key'] ) ? trim( (string) $integration_settings['api_key'] ) : '';
+        $test_key   = isset( $integration_settings['test_api_key'] ) ? trim( (string) $integration_settings['test_api_key'] ) : '';
+
+        if ( ! empty( $api_secret ) ) {
+            $secrets[] = $api_secret;
+        }
+        if ( ! empty( $api_key ) && 0 !== strpos( $api_key, 'vz_acc_' ) ) {
+            $secrets[] = $api_key;
+        }
+        if ( ! empty( $test_key ) && 0 !== strpos( $test_key, 'vz_acc_' ) ) {
+            $secrets[] = $test_key;
+        }
+        return $secrets;
+    }
+
+    /**
+     * Verify authenticity of webhook requests (fail-closed).
+     * Priority 1: HMAC-SHA256 `X-Veez-Signature` header over raw JSON body.
+     * Priority 2: Constant-time `Authorization: Bearer <secret>` fallback.
      *
      * @param WP_REST_Request $request Full details about the request.
      * @return bool
      */
     public function verify_webhook_permission( $request ) {
+        $secrets = $this->collect_valid_secrets();
+        if ( empty( $secrets ) ) {
+            return false;
+        }
+
+        $sig_header = trim( (string) $request->get_header( 'X-Veez-Signature' ) );
+        if ( '' !== $sig_header ) {
+            $provided_sig = strtolower( (string) preg_replace( '/^sha256=/i', '', $sig_header ) );
+            $raw_body     = (string) $request->get_body();
+            foreach ( $secrets as $secret ) {
+                $expected_sig = hash_hmac( 'sha256', $raw_body, $secret );
+                if ( hash_equals( $expected_sig, $provided_sig ) ) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         $auth_header = $request->get_header( 'Authorization' );
-        if ( empty( $auth_header ) ) {
+        if ( empty( $auth_header ) || ! preg_match( '/Bearer\s+(.*)$/i', $auth_header, $matches ) ) {
             return false;
         }
 
-        // Extract bearer token
-        if ( preg_match( '/Bearer\s+(.*)$/i', $auth_header, $matches ) ) {
-            $token = trim( $matches[1] );
-        } else {
+        $token = trim( $matches[1] );
+        if ( '' === $token ) {
             return false;
         }
 
-        // Fetch integration options
-        $integration_settings = get_option( 'woocommerce_veezdelivery_integration_settings', array() );
-        $api_secret = isset( $integration_settings['api_secret'] ) ? trim( $integration_settings['api_secret'] ) : '';
-        $api_key    = isset( $integration_settings['api_key'] ) ? trim( $integration_settings['api_key'] ) : '';
-        $test_key   = isset( $integration_settings['test_api_key'] ) ? trim( $integration_settings['test_api_key'] ) : '';
-
-        // Match against any of our valid tokens
-        if ( ! empty( $api_secret ) && hash_equals( $api_secret, $token ) ) {
-            return true;
-        }
-        if ( ! empty( $api_key ) && hash_equals( $api_key, $token ) ) {
-            return true;
-        }
-        if ( ! empty( $test_key ) && hash_equals( $test_key, $token ) ) {
-            return true;
+        foreach ( $secrets as $secret ) {
+            if ( hash_equals( $secret, $token ) ) {
+                return true;
+            }
         }
 
         return false;
